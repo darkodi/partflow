@@ -24,7 +24,7 @@ class InvalidTransitionError(Exception):
 class OrderLine(BaseModel):
     """One part and how many we want. Immutable: a line never changes after creation."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     part_number: str = Field(min_length=1, max_length=64, pattern=r"^[A-Z0-9-]+$")
     quantity: int = Field(gt=0, le=1_000_000)

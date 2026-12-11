@@ -35,6 +35,18 @@ def test_client_cannot_set_status_or_id() -> None:
     assert response.json()["detail"][0]["type"] == "extra_forbidden"
 
 
+def test_extra_field_inside_a_line_is_rejected_too() -> None:
+    bad = {
+        "supplier_id": 1,
+        "lines": [{"part_number": "A-1", "quantity": 2, "status": "CONFIRMED"}],
+    }
+    response = client.post("/orders", json=bad)
+    assert response.status_code == 422
+    detail = response.json()["detail"][0]
+    assert detail["type"] == "extra_forbidden"
+    assert detail["loc"] == ["body", "lines", 0, "status"]
+
+
 def test_bad_quantity_gives_422_that_points_at_the_field() -> None:
     bad = {"supplier_id": 7, "lines": [{"part_number": "A-1", "quantity": 0}]}
     response = client.post("/orders", json=bad)
