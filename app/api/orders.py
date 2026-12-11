@@ -27,9 +27,29 @@ def list_orders(
     return [OrderResponse.from_order(o) for o in repo.list_orders(limit=limit, offset=offset)]
 
 
-@router.get("/{order_id}", response_model=OrderResponse)
-def get_order(order_id: UUID, repo: OrderRepo) -> OrderResponse:
+def _get_or_404(repo: OrderRepo, order_id: UUID) -> PurchaseOrder:
     order = repo.get(order_id)
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order
+
+
+@router.get("/{order_id}", response_model=OrderResponse)
+def get_order(order_id: UUID, repo: OrderRepo) -> OrderResponse:
+    return OrderResponse.from_order(_get_or_404(repo, order_id))
+
+
+@router.post("/{order_id}/confirm", response_model=OrderResponse)
+def confirm_order(order_id: UUID, repo: OrderRepo) -> OrderResponse:
+    order = _get_or_404(repo, order_id)
+    order.confirm()  # may raise InvalidTransitionError, which becomes a 409
+    repo.save(order)
+    return OrderResponse.from_order(order)
+
+
+@router.post("/{order_id}/cancel", response_model=OrderResponse)
+def cancel_order(order_id: UUID, repo: OrderRepo) -> OrderResponse:
+    order = _get_or_404(repo, order_id)
+    order.cancel()  # may raise InvalidTransitionError, which becomes a 409
+    repo.save(order)
     return OrderResponse.from_order(order)

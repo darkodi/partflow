@@ -9,6 +9,8 @@ class OrderRepository(Protocol):
 
     def add(self, order: PurchaseOrder) -> None: ...
 
+    def save(self, order: PurchaseOrder) -> None: ...
+
     def get(self, order_id: UUID) -> PurchaseOrder | None: ...
 
     def list_orders(self, limit: int, offset: int) -> list[PurchaseOrder]: ...
@@ -21,6 +23,10 @@ class InMemoryOrderRepository:
         self._orders: dict[UUID, PurchaseOrder] = {}
 
     def add(self, order: PurchaseOrder) -> None:
+        self._orders[order.id] = order
+
+    def save(self, order: PurchaseOrder) -> None:
+        """Store changes to an existing order."""
         self._orders[order.id] = order
 
     def get(self, order_id: UUID) -> PurchaseOrder | None:
