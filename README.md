@@ -47,7 +47,7 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 0: project skeleton (uv, ruff, mypy, pytest, Docker Compose)
 - [x] 1: Python for backend (models, decorators, generators, async)
 - [x] 2: FastAPI (routing, schemas, dependency injection, error handling)
-- [ ] 3: PostgreSQL, SQLAlchemy, Alembic
+- [x] 3: PostgreSQL, SQLAlchemy, Alembic (schema, migrations, idempotent shipments)
 - [ ] 4: DynamoDB audit log
 - [ ] 5: auth (JWT, roles), Redis caching, privacy
 - [ ] 6: testing with real services, CI

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Naming convention: every constraint and index gets a predictable name. Without it, Alembic
@@ -99,3 +101,24 @@ class OrderLineRow(Base):
     quantity: Mapped[int]
 
     order: Mapped[PurchaseOrderRow] = relationship(back_populates="lines")
+
+
+class ShipmentRow(Base):
+    """A supplier's shipment notice ("500 packs ship Tuesday, tracking TRK123")."""
+
+    __tablename__ = "shipments"
+    __table_args__ = (
+        CheckConstraint("status IN ('RECEIVED', 'IN_TRANSIT', 'DELIVERED')", name="status_valid"),
+        Index("ix_shipments_order_id", "order_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("purchase_orders.id"))
+    # UNIQUE = idempotency key. The same notice sent twice (double click, retry, SQS delivering
+    # a message twice) can never create two shipments: the database refuses the second.
+    tracking_no: Mapped[str] = mapped_column(unique=True)
+    status: Mapped[str] = mapped_column(server_default="RECEIVED")
+    # JSONB = JSON stored in a binary form Postgres can index and query. We keep the original
+    # notice as received, because supplier formats vary and we don't want to lose fields.
+    raw_notice: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())

@@ -22,7 +22,12 @@ def ddl(table: Table) -> str:
 
 
 def test_tables_exist() -> None:
-    assert set(Base.metadata.tables) == {"suppliers", "purchase_orders", "order_lines"}
+    assert set(Base.metadata.tables) == {
+        "suppliers",
+        "purchase_orders",
+        "order_lines",
+        "shipments",
+    }
 
 
 def test_ddl_uses_the_types_from_schema_sql() -> None:
@@ -48,6 +53,7 @@ def test_indexes_match_the_design() -> None:
         "ix_purchase_orders_supplier_id",
         "ix_purchase_orders_created_at",
         "ix_order_lines_order_id",
+        "ix_shipments_order_id",
     }
     created_at_index = next(i for i in ORDERS.indexes if i.name == "ix_purchase_orders_created_at")
     sql = str(CreateIndex(created_at_index).compile(dialect=DIALECT))
@@ -95,3 +101,10 @@ def test_storage_backend_switch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STORAGE_BACKEND", "oops")
     with pytest.raises(RuntimeError, match="STORAGE_BACKEND"):
         next(get_order_repository())
+
+
+def test_tracking_no_is_unique_and_notice_is_jsonb() -> None:
+    shipments: Table = Base.metadata.tables["shipments"]
+    sql = ddl(shipments)
+    assert "CONSTRAINT uq_shipments_tracking_no UNIQUE (tracking_no)" in sql
+    assert "raw_notice JSONB NOT NULL" in sql

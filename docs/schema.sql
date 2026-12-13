@@ -54,3 +54,18 @@ CREATE INDEX ix_order_lines_order_id        ON order_lines (order_id);
 
 -- Serves GET /orders (newest/oldest first, paged). `id` breaks ties between equal timestamps.
 CREATE INDEX ix_purchase_orders_created_at  ON purchase_orders (created_at, id);
+
+
+-- SHIPMENTS (added in session 3.4, migration 0002) ---------------------------
+CREATE TABLE shipments (
+    id          uuid PRIMARY KEY,
+    order_id    uuid NOT NULL REFERENCES purchase_orders (id),
+    -- UNIQUE = idempotency key: the same notice twice can never create two rows.
+    tracking_no text NOT NULL UNIQUE,
+    status      text NOT NULL DEFAULT 'RECEIVED'
+                CHECK (status IN ('RECEIVED', 'IN_TRANSIT', 'DELIVERED')),
+    -- jsonb: the notice exactly as the supplier sent it (formats vary), queryable and indexable.
+    raw_notice  jsonb NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_shipments_order_id ON shipments (order_id);
