@@ -1,0 +1,98 @@
+"""Database tables as Python classes (SQLAlchemy ORM).
+
+These mirror docs/schema.sql. They are "rows", not business objects: the business rules
+(state machine, validation) stay in app/models.py. In 3.3 a repository will convert
+between the two.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    MetaData,
+    Text,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Naming convention: every constraint and index gets a predictable name. Without it, Alembic
+# (session 3.3) cannot reliably drop or change constraints later.
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    # Python type -> SQL type, set once. Defaults would give us `timestamp` (no time zone),
+    # 32-bit `integer` ids and `varchar`; docs/schema.sql uses timestamptz, bigint and text.
+    type_annotation_map = {
+        dt.datetime: DateTime(timezone=True),
+        str: Text,
+    }
+
+
+class SupplierRow(Base):
+    __tablename__ = "suppliers"
+    __table_args__ = (CheckConstraint("length(name) BETWEEN 1 AND 200", name="name_length"),)
+
+    # Identity(): the database hands out 1, 2, 3... (GENERATED ALWAYS AS IDENTITY).
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    # server_default: the DATABASE fills it in (now()), so every writer gets the same rule.
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+
+class PurchaseOrderRow(Base):
+    __tablename__ = "purchase_orders"
+    __table_args__ = (
+        CheckConstraint("status IN ('DRAFT', 'CONFIRMED', 'CANCELLED')", name="status_valid"),
+        Index("ix_purchase_orders_supplier_id", "supplier_id"),
+        Index("ix_purchase_orders_created_at", "created_at", "id"),
+    )
+
+    # The app creates the uuid before saving, so there is no server default.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    supplier_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("suppliers.id"))
+    status: Mapped[str] = mapped_column(server_default="DRAFT")
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+    # cascade="all, delete-orphan": saving/deleting an order also saves/deletes its lines.
+    # passive_deletes=True: let Postgres do ON DELETE CASCADE instead of loading every line.
+    lines: Mapped[list[OrderLineRow]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class OrderLineRow(Base):
+    __tablename__ = "order_lines"
+    __table_args__ = (
+        CheckConstraint(
+            "part_number ~ '^[A-Z0-9-]+$' AND length(part_number) BETWEEN 1 AND 64",
+            name="part_number_valid",
+        ),
+        CheckConstraint("quantity > 0 AND quantity <= 1000000", name="quantity_range"),
+        Index("ix_order_lines_order_id", "order_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("purchase_orders.id", ondelete="CASCADE")
+    )
+    part_number: Mapped[str]
+    quantity: Mapped[int]
+
+    order: Mapped[PurchaseOrderRow] = relationship(back_populates="lines")
