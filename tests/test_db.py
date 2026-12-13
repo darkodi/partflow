@@ -83,3 +83,15 @@ def test_session_dependency_closes_the_session(monkeypatch: pytest.MonkeyPatch) 
     finally:
         session_module.get_engine.cache_clear()
         session_module.get_session_factory.cache_clear()
+
+
+def test_storage_backend_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.dependencies import get_order_repository
+    from app.repositories.orders import InMemoryOrderRepository
+
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    assert isinstance(next(get_order_repository()), InMemoryOrderRepository)  # default
+
+    monkeypatch.setenv("STORAGE_BACKEND", "oops")
+    with pytest.raises(RuntimeError, match="STORAGE_BACKEND"):
+        next(get_order_repository())

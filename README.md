@@ -11,7 +11,7 @@ Redis, DynamoDB, S3, SQS + Lambda, Docker, Kubernetes, AWS CDK, React + TypeScri
 ```bash
 uv sync                      # install dependencies
 cp .env.example .env         # then edit the password
-docker compose up -d         # start Postgres (not used by the API yet)
+docker compose up -d         # start Postgres (only needed with STORAGE_BACKEND=postgres)
 uv run pytest                # tests
 uv run ruff check . && uv run mypy   # lint + type-check
 uv run uvicorn app.main:app --reload # run the API, docs at http://127.0.0.1:8000/docs
@@ -28,7 +28,9 @@ uv run uvicorn app.main:app --reload # run the API, docs at http://127.0.0.1:800
 | POST | `/orders/{id}/confirm` | confirm a draft order (409 if not allowed) |
 | POST | `/orders/{id}/cancel` | cancel an order (409 if already cancelled) |
 
-Orders are stored in memory for now; PostgreSQL arrives in Module 3.
+Orders are stored in memory by default. To use PostgreSQL instead, set `STORAGE_BACKEND=postgres`
+and `DATABASE_URL` in `.env` (see `.env.example`), create the tables with
+`uv run alembic upgrade head`, and create a supplier row first (orders reference suppliers).
 
 ## Design notes
 

@@ -4,6 +4,10 @@ from uuid import UUID
 from app.models import PurchaseOrder
 
 
+class UnknownSupplierError(Exception):
+    """Raised when an order points at a supplier that does not exist."""
+
+
 class OrderRepository(Protocol):
     """The contract every order store must follow (memory, Postgres, ...)."""
 

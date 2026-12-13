@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.errors import register_error_handlers
+from app.models import PurchaseOrder
+from app.repositories.orders import InMemoryOrderRepository
 
 
 def create(client: TestClient) -> dict[str, Any]:
@@ -84,3 +86,20 @@ def test_unexpected_error_gives_generic_500_without_details() -> None:
     assert response.status_code == 500
     assert response.json()["detail"] == "Internal server error"
     assert "hunter2" not in response.text
+
+
+def test_unknown_supplier_is_422_not_500(client: TestClient) -> None:
+    from app.api.dependencies import get_order_repository
+    from app.main import app
+    from app.repositories.orders import UnknownSupplierError
+
+    class RejectingRepo(InMemoryOrderRepository):
+        def add(self, order: PurchaseOrder) -> None:
+            raise UnknownSupplierError
+
+    app.dependency_overrides[get_order_repository] = lambda: RejectingRepo()
+    response = client.post(
+        "/orders", json={"supplier_id": 999, "lines": [{"part_number": "A-1", "quantity": 1}]}
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Unknown supplier"}

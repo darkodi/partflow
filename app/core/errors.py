@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.models import InvalidTransitionError
+from app.repositories.orders import UnknownSupplierError
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +17,14 @@ def register_error_handlers(app: FastAPI) -> None:
     async def invalid_transition(_: Request, exc: Exception) -> JSONResponse:
         # A valid request that conflicts with the order's current state.
         return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+    @app.exception_handler(UnknownSupplierError)
+    async def unknown_supplier(_: Request, exc: Exception) -> JSONResponse:
+        # The request is well-formed but refers to something that does not exist.
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": "Unknown supplier"},
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: Exception) -> JSONResponse:

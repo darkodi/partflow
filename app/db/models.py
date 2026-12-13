@@ -73,7 +73,10 @@ class PurchaseOrderRow(Base):
     # cascade="all, delete-orphan": saving/deleting an order also saves/deletes its lines.
     # passive_deletes=True: let Postgres do ON DELETE CASCADE instead of loading every line.
     lines: Mapped[list[OrderLineRow]] = relationship(
-        back_populates="order", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="order",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="OrderLineRow.id",
     )
 
 
