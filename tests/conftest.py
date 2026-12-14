@@ -1,11 +1,14 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_order_repository
+from app.api.dependencies import get_order_repository, get_user_repository
+from app.auth.models import Role, User
+from app.auth.security import create_access_token
 from app.main import app
 from app.repositories.orders import InMemoryOrderRepository
+from app.repositories.users import InMemoryUserRepository
 
 
 @pytest.fixture(autouse=True)
@@ -16,9 +19,45 @@ def jwt_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def client() -> Generator[TestClient]:
-    """A test client wired to a brand-new, empty repository for each test."""
-    repo = InMemoryOrderRepository()
-    app.dependency_overrides[get_order_repository] = lambda: repo
+def people() -> dict[str, User]:
+    """One user per role, plus two suppliers from different companies."""
+    return {
+        "buyer": User(email="buyer@example.com", password_hash="x", role=Role.BUYER),
+        "admin": User(email="admin@example.com", password_hash="x", role=Role.ADMIN),
+        "supplier7": User(
+            email="s7@example.com", password_hash="x", role=Role.SUPPLIER, supplier_id=7
+        ),
+        "supplier8": User(
+            email="s8@example.com", password_hash="x", role=Role.SUPPLIER, supplier_id=8
+        ),
+    }
+
+
+def _bearer(user: User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user)}"}
+
+
+@pytest.fixture
+def bearer() -> Callable[[User], dict[str, str]]:
+    """Make the Authorization header for a user: bearer(people["buyer"])."""
+    return _bearer
+
+
+@pytest.fixture
+def anon_client(people: dict[str, User]) -> Generator[TestClient]:
+    """A client with NO login, wired to fresh in-memory stores that already hold `people`."""
+    orders = InMemoryOrderRepository()
+    users = InMemoryUserRepository()
+    for person in people.values():
+        users.add(person)
+    app.dependency_overrides[get_order_repository] = lambda: orders
+    app.dependency_overrides[get_user_repository] = lambda: users
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(anon_client: TestClient, people: dict[str, User]) -> TestClient:
+    """The same client, logged in as a buyer. Most order tests just need this."""
+    anon_client.headers.update(_bearer(people["buyer"]))
+    return anon_client

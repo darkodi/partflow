@@ -1,4 +1,6 @@
-"""Admin commands. Example: uv run python -m app.cli create-user --email a@b.com --role buyer
+"""Admin commands. Examples:
+    uv run python -m app.cli create-supplier --name "Acme Cells"
+    uv run python -m app.cli create-user --email a@b.com --role buyer
 
 There is no public sign-up endpoint on purpose: accounts are created by an operator.
 The password is typed at a prompt, so it never lands in shell history or process lists.
@@ -13,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.auth.models import Role, User
 from app.auth.security import hash_password
+from app.db.models import SupplierRow
 from app.db.session import get_session_factory
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import DuplicateEmailError
@@ -51,6 +54,23 @@ def create_user(args: argparse.Namespace) -> int:
     return 0
 
 
+def create_supplier(args: argparse.Namespace) -> int:
+    with get_session_factory()() as session:
+        row = SupplierRow(name=args.name.strip())
+        session.add(row)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            print(
+                "Could not create the supplier (empty, too long, or already exists).",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Created supplier {row.id}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="partflow")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -59,6 +79,9 @@ def main() -> int:
     create.add_argument("--role", required=True, choices=[r.value for r in Role])
     create.add_argument("--supplier-id", type=int, help="required for role 'supplier'")
     create.set_defaults(handler=create_user)
+    supplier = commands.add_parser("create-supplier", help="create a supplier company")
+    supplier.add_argument("--name", required=True)
+    supplier.set_defaults(handler=create_supplier)
     args = parser.parse_args()
     return int(args.handler(args))
 

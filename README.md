@@ -9,40 +9,45 @@ Redis, DynamoDB, S3, SQS + Lambda, Docker, Kubernetes, AWS CDK, React + TypeScri
 ## Quick start
 
 ```bash
-uv sync                      # install dependencies
-cp .env.example .env         # then edit the password
-docker compose up -d         # start Postgres (only needed with STORAGE_BACKEND=postgres)
-uv run pytest                # tests
-uv run ruff check . && uv run mypy   # lint + type-check
-uv run uvicorn app.main:app --reload # run the API, docs at http://127.0.0.1:8000/docs
+uv sync                                  # install dependencies
+cp .env.example .env                     # then set the password and a JWT_SECRET (see the file)
+docker compose up -d                     # start Postgres
+uv run --env-file .env alembic upgrade head                          # create the tables
+uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
+uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
+uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
 ```
+
+Checks (they need no database): `uv run pytest`, `uv run ruff check .`, `uv run mypy`.
+
+Accounts are created by an operator with the CLI. The password is typed at a prompt, and there is
+no public sign-up on purpose. A `supplier` user must be linked to a company:
+`--role supplier --supplier-id 1`.
 
 ## API (current)
 
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/health` | liveness check |
-| POST | `/orders` | create a purchase order (201) |
-| GET | `/orders?limit=&offset=` | list orders, paginated |
-| GET | `/orders/{id}` | fetch one order |
-| POST | `/orders/{id}/confirm` | confirm a draft order (409 if not allowed) |
-| POST | `/orders/{id}/cancel` | cancel an order (409 if already cancelled) |
-| POST | `/auth/login` | email + password in, short-lived JWT out (401 if wrong) |
-| GET | `/auth/me` | who am I (needs `Authorization: Bearer <token>`) |
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/health` | anyone | liveness check |
+| POST | `/auth/login` | anyone | email + password in, short-lived JWT out (401 if wrong) |
+| GET | `/auth/me` | any user | who am I (`Authorization: Bearer <token>`) |
+| POST | `/orders` | buyer, admin | create a purchase order (201) |
+| GET | `/orders?limit=&offset=` | any user | list orders, paginated. Suppliers see only their own company's |
+| GET | `/orders/{id}` | any user | fetch one order. A supplier gets 404 for another company's order |
+| POST | `/orders/{id}/confirm` | buyer, admin | confirm a draft order (409 if not allowed) |
+| POST | `/orders/{id}/cancel` | buyer, admin | cancel an order (409 if already cancelled) |
 
-Orders are stored in memory by default. To use PostgreSQL instead, set `STORAGE_BACKEND=postgres`
-and `DATABASE_URL` in `.env` (see `.env.example`), create the tables with
-`uv run alembic upgrade head`, and create a supplier row first (orders reference suppliers).
-
-Login needs users, which live in PostgreSQL. Set `JWT_SECRET` (see `.env.example`), then create one
-with `uv run python -m app.cli create-user --email you@example.com --role buyer` (it prompts for
-the password; there is no public sign-up on purpose).
+401 means "not logged in" (missing, bad or expired token). 403 means "logged in, but this role
+may not do that".
 
 ## Design notes
 
 - Input is validated at the edge (Pydantic): unknown fields are rejected, part numbers are normalized.
 - Business rules (order status transitions) live in the domain model, not in the endpoints.
-- Storage sits behind a repository interface, so the in-memory store can be swapped for Postgres.
+- Storage sits behind a repository interface: an in-memory store for tests, PostgreSQL for real use.
+- Authorization has two layers: roles decide which actions a user may try, and ownership decides
+  which records they may see. The supplier filter is part of the SQL query, so other companies' rows
+  are never loaded and paging stays correct.
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 

@@ -17,7 +17,9 @@ class OrderRepository(Protocol):
 
     def get(self, order_id: UUID) -> PurchaseOrder | None: ...
 
-    def list_orders(self, limit: int, offset: int) -> list[PurchaseOrder]: ...
+    def list_orders(
+        self, limit: int, offset: int, supplier_id: int | None = None
+    ) -> list[PurchaseOrder]: ...
 
 
 class InMemoryOrderRepository:
@@ -36,6 +38,10 @@ class InMemoryOrderRepository:
     def get(self, order_id: UUID) -> PurchaseOrder | None:
         return self._orders.get(order_id)
 
-    def list_orders(self, limit: int, offset: int) -> list[PurchaseOrder]:
-        # dicts remember insertion order, so this is oldest first
-        return list(self._orders.values())[offset : offset + limit]
+    def list_orders(
+        self, limit: int, offset: int, supplier_id: int | None = None
+    ) -> list[PurchaseOrder]:
+        # dicts remember insertion order, so this is oldest first.
+        # Filter BEFORE paging, so offset and limit count only the rows the caller may see.
+        orders = [o for o in self._orders.values() if supplier_id in (None, o.supplier_id)]
+        return orders[offset : offset + limit]

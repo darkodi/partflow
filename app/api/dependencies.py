@@ -1,7 +1,8 @@
 """Things endpoints ask FastAPI to hand them (dependency injection)."""
 
+import logging
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from functools import lru_cache
 from typing import Annotated
 
@@ -9,13 +10,15 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.auth.models import User
+from app.auth.models import Role, User
 from app.auth.security import InvalidTokenError, decode_access_token
 from app.db.session import get_session_factory
 from app.repositories.orders import InMemoryOrderRepository, OrderRepository
 from app.repositories.postgres_orders import PostgresOrderRepository
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import InMemoryUserRepository, UserRepository
+
+logger = logging.getLogger(__name__)
 
 
 def get_db_session() -> Generator[Session | None]:
@@ -93,3 +96,23 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_roles(*allowed: Role) -> Callable[[User], User]:
+    """Authorization by role: build a dependency that lets only the listed roles through.
+
+    401 = "I don't know who you are" (get_current_user).  403 = "I know who you are, and
+    you may not do this" (here). The order matters: the 401 check always runs first.
+    """
+
+    def checker(user: CurrentUser) -> User:
+        if user.role not in allowed:
+            # Log who was refused (an id, not an email) so abuse attempts can be spotted.
+            logger.info("Forbidden user_id=%s role=%s", user.id, user.role)
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+        return user
+
+    return checker
+
+
+BuyerOrAdmin = Annotated[User, Depends(require_roles(Role.BUYER, Role.ADMIN))]

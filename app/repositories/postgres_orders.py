@@ -66,9 +66,15 @@ class PostgresOrderRepository:
         row = self._session.get(PurchaseOrderRow, order_id)
         return _to_domain(row) if row else None
 
-    def list_orders(self, limit: int, offset: int) -> list[PurchaseOrder]:
+    def list_orders(
+        self, limit: int, offset: int, supplier_id: int | None = None
+    ) -> list[PurchaseOrder]:
+        stmt = select(PurchaseOrderRow)
+        if supplier_id is not None:
+            # The filter runs INSIDE the database, so other suppliers' rows are never loaded.
+            stmt = stmt.where(PurchaseOrderRow.supplier_id == supplier_id)
         stmt = (
-            select(PurchaseOrderRow)
+            stmt
             # Same columns as ix_purchase_orders_created_at: oldest first, `id` breaks ties.
             .order_by(PurchaseOrderRow.created_at, PurchaseOrderRow.id)
             .limit(limit)
