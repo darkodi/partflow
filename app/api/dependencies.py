@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import Role, User
 from app.auth.security import InvalidTokenError, decode_access_token
+from app.cache import cache_ttl, get_cache
 from app.db.session import get_session_factory
+from app.repositories.cached_orders import CachedOrderRepository
 from app.repositories.orders import InMemoryOrderRepository, OrderRepository
 from app.repositories.postgres_orders import PostgresOrderRepository
 from app.repositories.postgres_users import PostgresUserRepository
@@ -52,7 +54,11 @@ def _memory_users() -> InMemoryUserRepository:
 
 def get_order_repository(session: OptionalSession) -> OrderRepository:
     # The endpoints never know which one they got: both follow the same contract.
-    return _memory_orders() if session is None else PostgresOrderRepository(session)
+    if session is None:
+        return _memory_orders()  # already in memory: a cache would add nothing
+    repo = PostgresOrderRepository(session)
+    cache = get_cache()  # None when REDIS_URL is not set
+    return repo if cache is None else CachedOrderRepository(repo, cache, cache_ttl())
 
 
 def get_user_repository(session: OptionalSession) -> UserRepository:

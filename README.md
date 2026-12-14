@@ -11,7 +11,7 @@ Redis, DynamoDB, S3, SQS + Lambda, Docker, Kubernetes, AWS CDK, React + TypeScri
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # then set the password and a JWT_SECRET (see the file)
-docker compose up -d                     # start Postgres
+docker compose up -d                     # start Postgres and Redis (the cache)
 uv run --env-file .env alembic upgrade head                          # create the tables
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
@@ -48,6 +48,10 @@ may not do that".
 - Authorization has two layers: roles decide which actions a user may try, and ownership decides
   which records they may see. The supplier filter is part of the SQL query, so other companies' rows
   are never loaded and paging stays correct.
+- `GET /orders/{id}` uses cache-aside with Redis (60 s TTL): read the cache, on a miss read Postgres
+  and store the order. Changes clear the cached copy. Writes decide on a fresh database read, and
+  the ownership check runs on every request, so a cache hit never leaks another company's order.
+  If Redis is down the API keeps working from Postgres. Leave `REDIS_URL` unset to run without it.
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 

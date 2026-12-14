@@ -34,8 +34,10 @@ def list_orders(
     return [OrderResponse.from_order(o) for o in orders]
 
 
-def _get_or_404(repo: OrderRepo, user: User, order_id: UUID) -> PurchaseOrder:
-    order = repo.get(order_id)
+def _get_or_404(
+    repo: OrderRepo, user: User, order_id: UUID, *, fresh: bool = False
+) -> PurchaseOrder:
+    order = repo.get(order_id, fresh=fresh)
     # Someone else's order gets the SAME 404 as a missing one. A 403 would confirm that the
     # order exists, which is information the caller has no right to.
     if order is None or not can_view_order(user, order):
@@ -50,7 +52,8 @@ def get_order(order_id: UUID, repo: OrderRepo, user: CurrentUser) -> OrderRespon
 
 @router.post("/{order_id}/confirm", response_model=OrderResponse)
 def confirm_order(order_id: UUID, repo: OrderRepo, user: BuyerOrAdmin) -> OrderResponse:
-    order = _get_or_404(repo, user, order_id)
+    # fresh=True: a change is decided on the real data, never on a cached copy.
+    order = _get_or_404(repo, user, order_id, fresh=True)
     order.confirm()  # may raise InvalidTransitionError, which becomes a 409
     repo.save(order)
     return OrderResponse.from_order(order)
@@ -58,7 +61,7 @@ def confirm_order(order_id: UUID, repo: OrderRepo, user: BuyerOrAdmin) -> OrderR
 
 @router.post("/{order_id}/cancel", response_model=OrderResponse)
 def cancel_order(order_id: UUID, repo: OrderRepo, user: BuyerOrAdmin) -> OrderResponse:
-    order = _get_or_404(repo, user, order_id)
+    order = _get_or_404(repo, user, order_id, fresh=True)
     order.cancel()  # may raise InvalidTransitionError, which becomes a 409
     repo.save(order)
     return OrderResponse.from_order(order)

@@ -15,7 +15,9 @@ class OrderRepository(Protocol):
 
     def save(self, order: PurchaseOrder) -> None: ...
 
-    def get(self, order_id: UUID) -> PurchaseOrder | None: ...
+    def get(self, order_id: UUID, *, fresh: bool = False) -> PurchaseOrder | None:
+        """`fresh=True` means: skip any cache and read the source of truth."""
+        ...
 
     def list_orders(
         self, limit: int, offset: int, supplier_id: int | None = None
@@ -35,7 +37,7 @@ class InMemoryOrderRepository:
         """Store changes to an existing order."""
         self._orders[order.id] = order
 
-    def get(self, order_id: UUID) -> PurchaseOrder | None:
+    def get(self, order_id: UUID, *, fresh: bool = False) -> PurchaseOrder | None:
         return self._orders.get(order_id)
 
     def list_orders(

@@ -62,7 +62,7 @@ class PostgresOrderRepository:
         row.updated_at = func.now()  # the database clock, same as created_at
         self._session.commit()
 
-    def get(self, order_id: UUID) -> PurchaseOrder | None:
+    def get(self, order_id: UUID, *, fresh: bool = False) -> PurchaseOrder | None:
         row = self._session.get(PurchaseOrderRow, order_id)
         return _to_domain(row) if row else None
 
