@@ -8,6 +8,13 @@ from app.main import app
 from app.repositories.orders import InMemoryOrderRepository
 
 
+@pytest.fixture(autouse=True)
+def jwt_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fake signing key for tests only (not a real secret)."""
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-0123456789-abcdefghijklmnop")
+    monkeypatch.delenv("JWT_EXPIRE_MINUTES", raising=False)
+
+
 @pytest.fixture
 def client() -> Generator[TestClient]:
     """A test client wired to a brand-new, empty repository for each test."""

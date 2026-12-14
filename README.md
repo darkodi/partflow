@@ -27,10 +27,16 @@ uv run uvicorn app.main:app --reload # run the API, docs at http://127.0.0.1:800
 | GET | `/orders/{id}` | fetch one order |
 | POST | `/orders/{id}/confirm` | confirm a draft order (409 if not allowed) |
 | POST | `/orders/{id}/cancel` | cancel an order (409 if already cancelled) |
+| POST | `/auth/login` | email + password in, short-lived JWT out (401 if wrong) |
+| GET | `/auth/me` | who am I (needs `Authorization: Bearer <token>`) |
 
 Orders are stored in memory by default. To use PostgreSQL instead, set `STORAGE_BACKEND=postgres`
 and `DATABASE_URL` in `.env` (see `.env.example`), create the tables with
 `uv run alembic upgrade head`, and create a supplier row first (orders reference suppliers).
+
+Login needs users, which live in PostgreSQL. Set `JWT_SECRET` (see `.env.example`), then create one
+with `uv run python -m app.cli create-user --email you@example.com --role buyer` (it prompts for
+the password; there is no public sign-up on purpose).
 
 ## Design notes
 

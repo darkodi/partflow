@@ -27,6 +27,7 @@ def test_tables_exist() -> None:
         "purchase_orders",
         "order_lines",
         "shipments",
+        "users",
     }
 
 
@@ -92,15 +93,14 @@ def test_session_dependency_closes_the_session(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_storage_backend_switch(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.api.dependencies import get_order_repository
-    from app.repositories.orders import InMemoryOrderRepository
+    from app.api.dependencies import get_db_session
 
     monkeypatch.delenv("STORAGE_BACKEND", raising=False)
-    assert isinstance(next(get_order_repository()), InMemoryOrderRepository)  # default
+    assert next(get_db_session()) is None  # default: memory, so no database session
 
     monkeypatch.setenv("STORAGE_BACKEND", "oops")
     with pytest.raises(RuntimeError, match="STORAGE_BACKEND"):
-        next(get_order_repository())
+        next(get_db_session())
 
 
 def test_tracking_no_is_unique_and_notice_is_jsonb() -> None:

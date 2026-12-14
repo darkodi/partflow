@@ -1,0 +1,67 @@
+"""Admin commands. Example: uv run python -m app.cli create-user --email a@b.com --role buyer
+
+There is no public sign-up endpoint on purpose: accounts are created by an operator.
+The password is typed at a prompt, so it never lands in shell history or process lists.
+"""
+
+import argparse
+import getpass
+import sys
+
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
+
+from app.auth.models import Role, User
+from app.auth.security import hash_password
+from app.db.session import get_session_factory
+from app.repositories.postgres_users import PostgresUserRepository
+from app.repositories.users import DuplicateEmailError
+
+MIN_PASSWORD_LENGTH = 12
+
+
+def create_user(args: argparse.Namespace) -> int:
+    password = getpass.getpass("Password: ")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        print(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", file=sys.stderr)
+        return 1
+    if password != getpass.getpass("Repeat password: "):
+        print("Passwords do not match.", file=sys.stderr)
+        return 1
+    try:
+        user = User(
+            email=args.email.strip().lower(),
+            password_hash=hash_password(password),
+            role=Role(args.role),
+            supplier_id=args.supplier_id,
+        )
+    except ValidationError:
+        print("Invalid user: supplier users need --supplier-id; others must not.", file=sys.stderr)
+        return 1
+    with get_session_factory()() as session:
+        try:
+            PostgresUserRepository(session).add(user)
+        except DuplicateEmailError:
+            print("A user with this email already exists.", file=sys.stderr)
+            return 1
+        except IntegrityError:
+            print("The database rejected the user (does the supplier exist?).", file=sys.stderr)
+            return 1
+    print(f"Created {user.role} user {user.id}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="partflow")
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("create-user", help="create a user (asks for the password)")
+    create.add_argument("--email", required=True)
+    create.add_argument("--role", required=True, choices=[r.value for r in Role])
+    create.add_argument("--supplier-id", type=int, help="required for role 'supplier'")
+    create.set_defaults(handler=create_user)
+    args = parser.parse_args()
+    return int(args.handler(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

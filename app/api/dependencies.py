@@ -5,34 +5,91 @@ from collections.abc import Generator
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
 
+from app.auth.models import User
+from app.auth.security import InvalidTokenError, decode_access_token
 from app.db.session import get_session_factory
 from app.repositories.orders import InMemoryOrderRepository, OrderRepository
 from app.repositories.postgres_orders import PostgresOrderRepository
+from app.repositories.postgres_users import PostgresUserRepository
+from app.repositories.users import InMemoryUserRepository, UserRepository
 
 
-@lru_cache
-def _memory_repository() -> InMemoryOrderRepository:
-    """One shared repository for the whole process (lru_cache builds it only once)."""
-    return InMemoryOrderRepository()
+def get_db_session() -> Generator[Session | None]:
+    """One database session per request, shared by everything that request uses.
 
-
-def get_order_repository() -> Generator[OrderRepository]:
-    """Pick the store from STORAGE_BACKEND: "memory" (default) or "postgres".
-
-    The endpoints never know which one they got: both follow the OrderRepository contract.
-    For Postgres, a new session (and so a pooled connection) lives for exactly one request.
+    STORAGE_BACKEND picks the store: "memory" (default, no session) or "postgres".
+    FastAPI calls this once per request even if several dependencies ask for it.
     """
     backend = os.environ.get("STORAGE_BACKEND", "memory")
     if backend == "memory":
-        yield _memory_repository()
+        yield None
     elif backend == "postgres":
         with get_session_factory()() as session:
-            yield PostgresOrderRepository(session)
+            yield session
     else:
         raise RuntimeError(f"unknown STORAGE_BACKEND {backend!r} (use 'memory' or 'postgres')")
 
 
+OptionalSession = Annotated[Session | None, Depends(get_db_session)]
+
+
+@lru_cache
+def _memory_orders() -> InMemoryOrderRepository:
+    return InMemoryOrderRepository()
+
+
+@lru_cache
+def _memory_users() -> InMemoryUserRepository:
+    return InMemoryUserRepository()
+
+
+def get_order_repository(session: OptionalSession) -> OrderRepository:
+    # The endpoints never know which one they got: both follow the same contract.
+    return _memory_orders() if session is None else PostgresOrderRepository(session)
+
+
+def get_user_repository(session: OptionalSession) -> UserRepository:
+    return _memory_users() if session is None else PostgresUserRepository(session)
+
+
 # A reusable "type with instructions": endpoints just write `repo: OrderRepo`.
 OrderRepo = Annotated[OrderRepository, Depends(get_order_repository)]
+UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
+
+# auto_error=False: we answer with our own, uniform 401 instead of FastAPI's default text.
+_bearer = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    users: UserRepo,
+) -> User:
+    """Authentication: turn "Authorization: Bearer <token>" into a User, or answer 401.
+
+    Every failure gives the SAME answer, so an attacker learns nothing from the difference.
+    """
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Not authenticated",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise unauthorized
+    try:
+        claims = decode_access_token(credentials.credentials)
+    except InvalidTokenError:
+        raise unauthorized from None
+    # The token only proves WHO. We load the user again, so the role and the account's
+    # existence are always current: a deleted user or a demoted admin loses access at once,
+    # not when the token expires. The price is one cheap lookup (by primary key) per request.
+    user = users.get_by_id(claims.sub)
+    if user is None:
+        raise unauthorized
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

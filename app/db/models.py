@@ -122,3 +122,21 @@ class ShipmentRow(Base):
     # notice as received, because supplier formats vary and we don't want to lose fields.
     raw_notice: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('buyer', 'supplier', 'admin')", name="role_valid"),
+        # Emails are stored lower-case, so "Ann@x.com" and "ann@x.com" cannot be two accounts.
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        # A supplier user must belong to a supplier company, and nobody else may.
+        CheckConstraint("(role = 'supplier') = (supplier_id IS NOT NULL)", name="supplier_link"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]  # an Argon2 hash, never the password
+    role: Mapped[str]
+    supplier_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("suppliers.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
