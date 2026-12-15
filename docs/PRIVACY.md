@@ -11,6 +11,7 @@ and what is still missing.
 | Password | nowhere. Only an Argon2id hash in `users.password_hash` | verify login | never returned by any endpoint |
 | Login token (JWT) | held by the client. Not stored by the server | prove who is calling | the client. It holds a user id and a role, no email |
 | Client IP address | the web server's own access log (uvicorn) | operations | operators |
+| Audit events (DynamoDB) | user id, role, order id, action, status change | accountability: who did what | buyers and admins by order, admins by user |
 | Orders, order lines, suppliers | PostgreSQL, single orders also in Redis for 60 s | the business itself | by role and company, see below |
 
 Orders hold part numbers and quantities, no personal data. That is why Redis, and later DynamoDB audit

@@ -13,6 +13,7 @@ import os
 from typing import TYPE_CHECKING
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 if TYPE_CHECKING:  # type-only imports: the stubs are a dev dependency
@@ -32,7 +33,12 @@ def get_dynamodb() -> "DynamoDBServiceResource":
     boto3 reads AWS_ENDPOINT_URL (point it at LocalStack), AWS_REGION and the credentials by
     itself. So the same code runs against LocalStack on your laptop and against real AWS.
     """
-    return boto3.resource("dynamodb")
+    # Short timeouts and one retry: boto3's defaults (60 s, several retries) would let a dead
+    # network hang the request that is only trying to write an audit event.
+    config = Config(
+        connect_timeout=2, read_timeout=2, retries={"max_attempts": 2, "mode": "standard"}
+    )
+    return boto3.resource("dynamodb", config=config)
 
 
 def create_audit_table(dynamodb: "DynamoDBServiceResource", name: str) -> "Table":

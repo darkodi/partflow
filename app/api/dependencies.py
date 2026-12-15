@@ -10,6 +10,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.audit.log import AuditLog, DynamoAuditLog, InMemoryAuditLog
+from app.audit.table import get_dynamodb, table_name
 from app.auth.models import Role, User
 from app.auth.security import InvalidTokenError, decode_access_token
 from app.cache import cache_ttl, get_cache
@@ -65,9 +67,26 @@ def get_user_repository(session: OptionalSession) -> UserRepository:
     return _memory_users() if session is None else PostgresUserRepository(session)
 
 
+@lru_cache
+def get_audit_log() -> AuditLog:
+    """AUDIT_BACKEND picks the store: "memory" (default) or "dynamodb"."""
+    backend = os.environ.get("AUDIT_BACKEND", "memory")
+    if backend == "memory":
+        return _memory_audit()
+    if backend == "dynamodb":
+        return DynamoAuditLog(get_dynamodb().Table(table_name()))
+    raise RuntimeError(f"unknown AUDIT_BACKEND {backend!r} (use 'memory' or 'dynamodb')")
+
+
+@lru_cache
+def _memory_audit() -> InMemoryAuditLog:
+    return InMemoryAuditLog()
+
+
 # A reusable "type with instructions": endpoints just write `repo: OrderRepo`.
 OrderRepo = Annotated[OrderRepository, Depends(get_order_repository)]
 UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
+Audit = Annotated[AuditLog, Depends(get_audit_log)]
 
 # auto_error=False: we answer with our own, uniform 401 instead of FastAPI's default text.
 _bearer = HTTPBearer(auto_error=False)
@@ -122,3 +141,4 @@ def require_roles(*allowed: Role) -> Callable[[User], User]:
 
 
 BuyerOrAdmin = Annotated[User, Depends(require_roles(Role.BUYER, Role.ADMIN))]
+AdminOnly = Annotated[User, Depends(require_roles(Role.ADMIN))]

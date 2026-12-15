@@ -1,7 +1,7 @@
 """The audit table design, checked against moto (an in-memory fake of DynamoDB)."""
 
 from collections.abc import Generator
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import boto3
 import pytest
@@ -67,3 +67,11 @@ def test_same_key_overwrites_silently(table: "Table") -> None:
     items = table.query(KeyConditionExpression=Key("order_id").eq("order-42"))["Items"]
     assert len(items) == 1
     assert items[0]["actor"] == "bob"
+
+
+def test_connection_has_short_timeouts() -> None:
+    from app.audit.table import get_dynamodb
+
+    config: Any = get_dynamodb().meta.client.meta.config  # the stubs omit the timeout fields
+    assert config.connect_timeout == 2
+    assert config.read_timeout == 2

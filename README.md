@@ -37,6 +37,8 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 | GET | `/orders/{id}` | any user | fetch one order. A supplier gets 404 for another company's order |
 | POST | `/orders/{id}/confirm` | buyer, admin | confirm a draft order (409 if not allowed) |
 | POST | `/orders/{id}/cancel` | buyer, admin | cancel an order (409 if already cancelled) |
+| GET | `/orders/{id}/audit` | buyer, admin | history of one order, oldest first |
+| GET | `/audit?actor_id=` | admin | everything one user did, newest first |
 
 401 means "not logged in" (missing, bad or expired token). 403 means "logged in, but this role
 may not do that".
@@ -57,6 +59,8 @@ may not do that".
   through. See [docs/PRIVACY.md](docs/PRIVACY.md) for the data inventory, the controls and the known gaps.
 - The audit log is designed in DynamoDB from its two questions (history of an order, actions of a user):
   partition key `order_id`, sort key `ts`, and a `by_actor` index. A Query reads only the matching rows.
+  Events are written by conditional puts, so an event can never be overwritten, and only ids and statuses are
+  stored. If DynamoDB is down the order change still succeeds and the failure is logged.
   Table creation is a CLI command that refuses to run against real AWS unless `--allow-aws` is given.
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
@@ -69,7 +73,7 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 1: Python for backend (models, decorators, generators, async)
 - [x] 2: FastAPI (routing, schemas, dependency injection, error handling)
 - [x] 3: PostgreSQL, SQLAlchemy, Alembic (schema, migrations, idempotent shipments)
-- [ ] 4: DynamoDB audit log
+- [x] 4: DynamoDB audit log
 - [x] 5: auth (JWT, roles), Redis caching, privacy
 - [ ] 6: testing with real services, CI
 - [ ] 7: AWS (SQS, Lambda, S3, CDK)

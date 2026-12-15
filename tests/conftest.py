@@ -3,7 +3,8 @@ from collections.abc import Callable, Generator
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_order_repository, get_user_repository
+from app.api.dependencies import get_audit_log, get_order_repository, get_user_repository
+from app.audit.log import InMemoryAuditLog
 from app.auth.models import Role, User
 from app.auth.security import create_access_token
 from app.main import app
@@ -44,7 +45,12 @@ def bearer() -> Callable[[User], dict[str, str]]:
 
 
 @pytest.fixture
-def anon_client(people: dict[str, User]) -> Generator[TestClient]:
+def audit_log() -> InMemoryAuditLog:
+    return InMemoryAuditLog()
+
+
+@pytest.fixture
+def anon_client(people: dict[str, User], audit_log: InMemoryAuditLog) -> Generator[TestClient]:
     """A client with NO login, wired to fresh in-memory stores that already hold `people`."""
     orders = InMemoryOrderRepository()
     users = InMemoryUserRepository()
@@ -52,6 +58,7 @@ def anon_client(people: dict[str, User]) -> Generator[TestClient]:
         users.add(person)
     app.dependency_overrides[get_order_repository] = lambda: orders
     app.dependency_overrides[get_user_repository] = lambda: users
+    app.dependency_overrides[get_audit_log] = lambda: audit_log
     yield TestClient(app)
     app.dependency_overrides.clear()
 
