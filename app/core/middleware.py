@@ -38,4 +38,8 @@ async def request_context_middleware(
     finally:
         request_id_var.reset(token)
     response.headers["X-Request-ID"] = request_id
+    # Responses hold private data: tell browsers and proxies not to store them, and not to
+    # guess content types (a classic trick for running uploaded files as scripts).
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response

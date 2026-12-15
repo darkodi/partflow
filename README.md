@@ -52,6 +52,8 @@ may not do that".
   and store the order. Changes clear the cached copy. Writes decide on a fresh database read, and
   the ownership check runs on every request, so a cache hit never leaks another company's order.
   If Redis is down the API keeps working from Postgres. Leave `REDIS_URL` unset to run without it.
+- Privacy: logs never hold bodies, emails, tokens or password hashes, and the log formatter masks any that slip
+  through. See [docs/PRIVACY.md](docs/PRIVACY.md) for the data inventory, the controls and the known gaps.
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 
@@ -64,7 +66,7 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 2: FastAPI (routing, schemas, dependency injection, error handling)
 - [x] 3: PostgreSQL, SQLAlchemy, Alembic (schema, migrations, idempotent shipments)
 - [ ] 4: DynamoDB audit log
-- [ ] 5: auth (JWT, roles), Redis caching, privacy
+- [x] 5: auth (JWT, roles), Redis caching, privacy
 - [ ] 6: testing with real services, CI
 - [ ] 7: AWS (SQS, Lambda, S3, CDK)
 - [ ] 8: Docker and Kubernetes (local `kind`)

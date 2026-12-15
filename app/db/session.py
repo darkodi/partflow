@@ -22,6 +22,9 @@ def build_engine(url: str) -> Engine:
     """Create the engine. This does NOT connect yet: connections are made on first use."""
     return create_engine(
         url,
+        # Error messages normally include the row's values ("[parameters: ('ann@x.com', ...)]").
+        # That would put emails and password hashes into logs, so leave them out.
+        hide_parameters=True,
         # Pool = a few connections kept open and lent out, because opening one is slow
         # (TCP + auth, several ms). 5 kept + up to 10 extra under load = 15 max per process.
         pool_size=5,
