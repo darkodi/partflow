@@ -31,5 +31,19 @@ services:
       timeout: 3s
       retries: 10
 
+  localstack:
+    # A fake AWS on your machine (DynamoDB now, SQS and S3 later). Costs nothing and cannot touch
+    # a real account. Pinned to an exact version so it behaves the same every time.
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: dynamodb
+    ports:
+      - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"   # reachable from this machine only
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health | grep -Eq '\"dynamodb\": \"(available|running)\"'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   pgdata:

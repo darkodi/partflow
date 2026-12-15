@@ -8,11 +8,13 @@ The password is typed at a prompt, so it never lands in shell history or process
 
 import argparse
 import getpass
+import os
 import sys
 
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
+from app.audit.table import create_audit_table, get_dynamodb, table_name
 from app.auth.models import Role, User
 from app.auth.security import hash_password
 from app.db.models import SupplierRow
@@ -71,6 +73,23 @@ def create_supplier(args: argparse.Namespace) -> int:
     return 0
 
 
+def init_audit_table(args: argparse.Namespace) -> int:
+    endpoint = os.environ.get("AWS_ENDPOINT_URL")
+    # Cost and safety guard: without an endpoint, boto3 talks to REAL AWS. Require a clear yes.
+    if not endpoint and not args.allow_aws:
+        print(
+            "AWS_ENDPOINT_URL is not set, so this would create a table in real AWS.\n"
+            "For local work set it to the LocalStack address (see .env.example).\n"
+            "To really use AWS, pass --allow-aws.",
+            file=sys.stderr,
+        )
+        return 1
+    name = table_name()
+    create_audit_table(get_dynamodb(), name)
+    print(f"Audit table {name!r} is ready at {endpoint or 'AWS'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="partflow")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -82,6 +101,9 @@ def main() -> int:
     supplier = commands.add_parser("create-supplier", help="create a supplier company")
     supplier.add_argument("--name", required=True)
     supplier.set_defaults(handler=create_supplier)
+    audit = commands.add_parser("init-audit-table", help="create the DynamoDB audit table")
+    audit.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
+    audit.set_defaults(handler=init_audit_table)
     args = parser.parse_args()
     return int(args.handler(args))
 

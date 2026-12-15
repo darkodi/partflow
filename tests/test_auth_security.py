@@ -79,7 +79,7 @@ def test_tampered_payload_is_rejected() -> None:
 
 
 def test_alg_none_token_is_rejected() -> None:
-    unsigned = jwt.encode({"iss": "partflow", "sub": str(make_user().id)}, None, algorithm="none")
+    unsigned = jwt.encode({"iss": "partflow", "sub": str(make_user().id)}, "", algorithm="none")
     with pytest.raises(InvalidTokenError):
         decode_access_token(unsigned)
 

@@ -11,8 +11,9 @@ Redis, DynamoDB, S3, SQS + Lambda, Docker, Kubernetes, AWS CDK, React + TypeScri
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # then set the password and a JWT_SECRET (see the file)
-docker compose up -d                     # start Postgres and Redis (the cache)
+docker compose up -d                     # start Postgres, Redis (cache) and LocalStack (a fake AWS)
 uv run --env-file .env alembic upgrade head                          # create the tables
+uv run --env-file .env python -m app.cli init-audit-table             # DynamoDB table (in LocalStack)
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
 uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
@@ -54,6 +55,9 @@ may not do that".
   If Redis is down the API keeps working from Postgres. Leave `REDIS_URL` unset to run without it.
 - Privacy: logs never hold bodies, emails, tokens or password hashes, and the log formatter masks any that slip
   through. See [docs/PRIVACY.md](docs/PRIVACY.md) for the data inventory, the controls and the known gaps.
+- The audit log is designed in DynamoDB from its two questions (history of an order, actions of a user):
+  partition key `order_id`, sort key `ts`, and a `by_actor` index. A Query reads only the matching rows.
+  Table creation is a CLI command that refuses to run against real AWS unless `--allow-aws` is given.
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 
