@@ -75,3 +75,22 @@ def test_bad_actor_id_is_a_422_not_a_crash(
 ) -> None:
     response = anon_client.get("/audit?actor_id=nope", headers=bearer(people["admin"]))
     assert response.status_code == 422
+
+
+def test_audit_store_outage_is_a_503_not_a_500(
+    anon_client: TestClient,
+    people: dict[str, User],
+    bearer: Callable[[User], dict[str, str]],
+) -> None:
+    from app.api.dependencies import get_audit_log
+    from app.audit.log import AuditUnavailableError
+    from app.main import app
+
+    class Down(InMemoryAuditLog):
+        def for_order(self, order_id: UUID, limit: int = 100):  # type: ignore[no-untyped-def]
+            raise AuditUnavailableError
+
+    app.dependency_overrides[get_audit_log] = Down
+    response = anon_client.get(f"/orders/{UUID(int=1)}/audit", headers=bearer(people["buyer"]))
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Audit log unavailable"}

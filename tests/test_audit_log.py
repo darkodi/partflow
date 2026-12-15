@@ -106,3 +106,13 @@ def test_a_missing_table_does_not_break_the_caller(
     broken = DynamoAuditLog(boto3.resource("dynamodb").Table("does-not-exist"))
     assert broken.record(event(uuid4(), uuid4())) is False  # no exception
     assert "Audit write failed: ResourceNotFoundException" in caplog.text  # type only
+
+
+def test_reading_a_missing_table_raises_unavailable() -> None:
+    from app.audit.log import AuditUnavailableError
+
+    broken = DynamoAuditLog(boto3.resource("dynamodb").Table("does-not-exist"))
+    with pytest.raises(AuditUnavailableError):
+        broken.for_order(uuid4())
+    with pytest.raises(AuditUnavailableError):
+        broken.for_actor(uuid4())

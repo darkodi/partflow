@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.audit.log import AuditUnavailableError
 from app.models import InvalidTransitionError
 from app.repositories.orders import UnknownSupplierError
 
@@ -24,6 +25,14 @@ def register_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": "Unknown supplier"},
+        )
+
+    @app.exception_handler(AuditUnavailableError)
+    async def audit_unavailable(_: Request, exc: Exception) -> JSONResponse:
+        # A dependency is down, not a bug in our code: 503 tells clients it is worth retrying.
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "Audit log unavailable"},
         )
 
     @app.exception_handler(RequestValidationError)

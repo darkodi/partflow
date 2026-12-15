@@ -9,10 +9,10 @@ import logging
 from collections.abc import Mapping
 from decimal import Decimal
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import ConditionBase, Key
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 type Details = dict[str, str | int]
+
+
+class AuditUnavailableError(Exception):
+    """The audit store could not be read. The API answers 503, not a generic 500."""
 
 
 class AuditAction(StrEnum):
@@ -128,20 +132,27 @@ class DynamoAuditLog:
         logger.error("Audit write failed: %s", type(exc).__name__)
 
     def for_order(self, order_id: UUID, limit: int = 100) -> list[AuditEvent]:
-        response = self._table.query(
-            KeyConditionExpression=Key("order_id").eq(str(order_id)),
-            ScanIndexForward=True,
-            Limit=limit,
-        )
-        return [self._to_event(i) for i in response["Items"]]
+        return self._query(Key("order_id").eq(str(order_id)), None, True, limit)
 
     def for_actor(self, actor_id: UUID, limit: int = 100) -> list[AuditEvent]:
-        response = self._table.query(
-            IndexName=ACTOR_INDEX,
-            KeyConditionExpression=Key("actor").eq(str(actor_id)),
-            ScanIndexForward=False,
-            Limit=limit,
-        )
+        return self._query(Key("actor").eq(str(actor_id)), ACTOR_INDEX, False, limit)
+
+    def _query(
+        self, condition: ConditionBase, index: str | None, oldest_first: bool, limit: int
+    ) -> list[AuditEvent]:
+        kwargs: dict[str, Any] = {
+            "KeyConditionExpression": condition,
+            "ScanIndexForward": oldest_first,
+            "Limit": limit,
+        }
+        if index:
+            kwargs["IndexName"] = index
+        try:
+            response = self._table.query(**kwargs)
+        except (ClientError, BotoCoreError) as exc:
+            # A read has nothing to fall back on, so say so honestly (503) instead of a 500.
+            logger.error("Audit read failed: %s", type(exc).__name__)
+            raise AuditUnavailableError from None
         return [self._to_event(i) for i in response["Items"]]
 
     @staticmethod
