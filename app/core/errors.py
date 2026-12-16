@@ -6,7 +6,9 @@ from fastapi.responses import JSONResponse
 
 from app.audit.log import AuditUnavailableError
 from app.models import InvalidTransitionError
+from app.queue.shipments import QueueUnavailableError
 from app.repositories.orders import UnknownSupplierError
+from app.repositories.shipments import TrackingNumberConflictError
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,20 @@ def register_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"detail": "Audit log unavailable"},
+        )
+
+    @app.exception_handler(QueueUnavailableError)
+    async def queue_unavailable(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "Shipment queue unavailable, please retry"},
+        )
+
+    @app.exception_handler(TrackingNumberConflictError)
+    async def tracking_conflict(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "Tracking number already used"},
         )
 
     @app.exception_handler(RequestValidationError)

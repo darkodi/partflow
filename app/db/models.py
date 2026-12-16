@@ -108,7 +108,7 @@ class ShipmentRow(Base):
 
     __tablename__ = "shipments"
     __table_args__ = (
-        CheckConstraint("status IN ('RECEIVED', 'IN_TRANSIT', 'DELIVERED')", name="status_valid"),
+        CheckConstraint("status IN ('RECEIVED', 'CONFIRMED', 'REJECTED')", name="status_valid"),
         Index("ix_shipments_order_id", "order_id"),
     )
 

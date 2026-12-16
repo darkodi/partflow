@@ -14,6 +14,7 @@ cp .env.example .env                     # then set the password and a JWT_SECRE
 docker compose up -d                     # start Postgres, Redis (cache) and LocalStack (a fake AWS)
 uv run --env-file .env alembic upgrade head                          # create the tables
 uv run --env-file .env python -m app.cli init-audit-table             # DynamoDB table (in LocalStack)
+uv run --env-file .env python -m app.cli init-queues                  # SQS queues + dead-letter queue (LocalStack)
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
 uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
@@ -39,6 +40,7 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 | POST | `/orders/{id}/cancel` | buyer, admin | cancel an order (409 if already cancelled) |
 | GET | `/orders/{id}/audit` | buyer, admin | history of one order, oldest first |
 | GET | `/audit?actor_id=` | admin | everything one user did, newest first |
+| POST | `/orders/{id}/shipments` | supplier (own orders) | announce a shipment: saved as RECEIVED, queued, `202` |
 
 401 means "not logged in" (missing, bad or expired token). 403 means "logged in, but this role
 may not do that".

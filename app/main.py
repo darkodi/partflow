@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import audit, auth, health, orders
+from app.api import audit, auth, health, orders, shipments
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import request_context_middleware
@@ -23,3 +23,4 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(audit.router)
+app.include_router(shipments.router)

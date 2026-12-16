@@ -11,16 +11,20 @@ SQS delivers AT LEAST ONCE: the same message can arrive twice, so the worker mus
 """
 
 import json
+import logging
 import os
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:  # type-only imports: the stubs are a dev dependency
     from mypy_boto3_sqs.client import SQSClient
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_QUEUE_NAME = "partflow-shipments"
 MAX_RECEIVES = 3  # after 3 failed attempts a message moves to the dead-letter queue
@@ -70,3 +74,37 @@ def create_shipment_queues(sqs: "SQSClient", name: str) -> str:
 def send_notice(sqs: "SQSClient", queue_url: str, notice: ShipmentNotice) -> str:
     """Put one notice on the queue. Returns the SQS message id."""
     return sqs.send_message(QueueUrl=queue_url, MessageBody=notice.model_dump_json())["MessageId"]
+
+
+class QueueUnavailableError(Exception):
+    """The queue could not be reached. The caller may retry."""
+
+
+class NoticeQueue(Protocol):
+    """What the endpoint needs from a queue: send one notice."""
+
+    def send(self, notice: ShipmentNotice) -> None: ...
+
+
+class InMemoryNoticeQueue:
+    """For tests and for running without AWS: keeps the notices in a list."""
+
+    def __init__(self) -> None:
+        self.sent: list[ShipmentNotice] = []
+
+    def send(self, notice: ShipmentNotice) -> None:
+        self.sent.append(notice)
+
+
+class SqsNoticeQueue:
+    def __init__(self, sqs: "SQSClient", queue_url: str) -> None:
+        self._sqs = sqs
+        self._queue_url = queue_url
+
+    def send(self, notice: ShipmentNotice) -> None:
+        try:
+            send_notice(self._sqs, self._queue_url, notice)
+        except (BotoCoreError, ClientError) as exc:
+            # Log the type only: error messages can carry endpoints and request details.
+            logger.error("Queue send failed: %s", type(exc).__name__)
+            raise QueueUnavailableError from None

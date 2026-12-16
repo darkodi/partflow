@@ -1,7 +1,7 @@
 """Recording shipment notices, safely, even when the same notice arrives twice."""
 
 import uuid
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -42,3 +42,33 @@ def record_shipment(
             raise TrackingNumberConflictError
     session.commit()
     return created
+
+
+class ShipmentStore(Protocol):
+    """What the endpoint needs: record a notice, safely repeatable. Two implementations."""
+
+    def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
+        """True if the notice is new, False if the same notice was already recorded."""
+        ...
+
+
+class InMemoryShipmentStore:
+    def __init__(self) -> None:
+        self._order_by_tracking: dict[str, uuid.UUID] = {}
+
+    def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
+        existing = self._order_by_tracking.get(tracking_no)
+        if existing is None:
+            self._order_by_tracking[tracking_no] = order_id
+            return True
+        if existing != order_id:
+            raise TrackingNumberConflictError
+        return False
+
+
+class PostgresShipmentStore:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
+        return record_shipment(self._session, order_id, tracking_no, raw_notice)

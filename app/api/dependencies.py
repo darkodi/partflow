@@ -16,10 +16,23 @@ from app.auth.models import Role, User
 from app.auth.security import InvalidTokenError, decode_access_token
 from app.cache import cache_ttl, get_cache
 from app.db.session import get_session_factory
+from app.queue.shipments import (
+    InMemoryNoticeQueue,
+    NoticeQueue,
+    SqsNoticeQueue,
+    create_shipment_queues,
+    get_sqs,
+    queue_name,
+)
 from app.repositories.cached_orders import CachedOrderRepository
 from app.repositories.orders import InMemoryOrderRepository, OrderRepository
 from app.repositories.postgres_orders import PostgresOrderRepository
 from app.repositories.postgres_users import PostgresUserRepository
+from app.repositories.shipments import (
+    InMemoryShipmentStore,
+    PostgresShipmentStore,
+    ShipmentStore,
+)
 from app.repositories.users import InMemoryUserRepository, UserRepository
 
 logger = logging.getLogger(__name__)
@@ -83,10 +96,39 @@ def _memory_audit() -> InMemoryAuditLog:
     return InMemoryAuditLog()
 
 
+@lru_cache
+def _memory_shipments() -> InMemoryShipmentStore:
+    return InMemoryShipmentStore()
+
+
+def get_shipment_store(session: OptionalSession) -> ShipmentStore:
+    return _memory_shipments() if session is None else PostgresShipmentStore(session)
+
+
+@lru_cache
+def _memory_queue() -> InMemoryNoticeQueue:
+    return InMemoryNoticeQueue()
+
+
+@lru_cache
+def get_notice_queue() -> NoticeQueue:
+    """QUEUE_BACKEND picks the queue: "memory" (default) or "sqs"."""
+    backend = os.environ.get("QUEUE_BACKEND", "memory")
+    if backend == "memory":
+        return _memory_queue()
+    if backend == "sqs":
+        sqs = get_sqs()
+        # create_queue returns the existing queue, so this also gives us its URL. It is cached.
+        return SqsNoticeQueue(sqs, create_shipment_queues(sqs, queue_name()))
+    raise RuntimeError(f"unknown QUEUE_BACKEND {backend!r} (use 'memory' or 'sqs')")
+
+
 # A reusable "type with instructions": endpoints just write `repo: OrderRepo`.
 OrderRepo = Annotated[OrderRepository, Depends(get_order_repository)]
 UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
 Audit = Annotated[AuditLog, Depends(get_audit_log)]
+Shipments = Annotated[ShipmentStore, Depends(get_shipment_store)]
+NoticeSender = Annotated[NoticeQueue, Depends(get_notice_queue)]
 
 # auto_error=False: we answer with our own, uniform 401 instead of FastAPI's default text.
 _bearer = HTTPBearer(auto_error=False)
@@ -141,4 +183,5 @@ def require_roles(*allowed: Role) -> Callable[[User], User]:
 
 
 BuyerOrAdmin = Annotated[User, Depends(require_roles(Role.BUYER, Role.ADMIN))]
+SupplierOnly = Annotated[User, Depends(require_roles(Role.SUPPLIER))]
 AdminOnly = Annotated[User, Depends(require_roles(Role.ADMIN))]

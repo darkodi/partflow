@@ -75,3 +75,16 @@ def test_a_bad_tracking_number_is_refused(tracking_no: str) -> None:
 def test_unknown_fields_are_refused() -> None:
     with pytest.raises(ValidationError):
         ShipmentNotice.model_validate({"order_id": str(uuid.uuid4()), "tracking_no": "A", "x": 1})
+
+
+def test_sqs_queue_adapter_sends_and_reports_an_outage() -> None:
+    from app.queue.shipments import QueueUnavailableError, SqsNoticeQueue
+
+    sqs = boto3.client("sqs")
+    url = create_shipment_queues(sqs, "ship")
+    sent = notice()
+    SqsNoticeQueue(sqs, url).send(sent)
+    body = sqs.receive_message(QueueUrl=url)["Messages"][0]["Body"]
+    assert ShipmentNotice.model_validate_json(body) == sent
+    with pytest.raises(QueueUnavailableError):
+        SqsNoticeQueue(sqs, url + "-gone").send(sent)

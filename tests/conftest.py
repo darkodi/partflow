@@ -3,12 +3,20 @@ from collections.abc import Callable, Generator
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_audit_log, get_order_repository, get_user_repository
+from app.api.dependencies import (
+    get_audit_log,
+    get_notice_queue,
+    get_order_repository,
+    get_shipment_store,
+    get_user_repository,
+)
 from app.audit.log import InMemoryAuditLog
 from app.auth.models import Role, User
 from app.auth.security import create_access_token
 from app.main import app
+from app.queue.shipments import InMemoryNoticeQueue
 from app.repositories.orders import InMemoryOrderRepository
+from app.repositories.shipments import InMemoryShipmentStore
 from app.repositories.users import InMemoryUserRepository
 
 
@@ -50,7 +58,14 @@ def audit_log() -> InMemoryAuditLog:
 
 
 @pytest.fixture
-def anon_client(people: dict[str, User], audit_log: InMemoryAuditLog) -> Generator[TestClient]:
+def notice_queue() -> InMemoryNoticeQueue:
+    return InMemoryNoticeQueue()
+
+
+@pytest.fixture
+def anon_client(
+    people: dict[str, User], audit_log: InMemoryAuditLog, notice_queue: InMemoryNoticeQueue
+) -> Generator[TestClient]:
     """A client with NO login, wired to fresh in-memory stores that already hold `people`."""
     orders = InMemoryOrderRepository()
     users = InMemoryUserRepository()
@@ -58,7 +73,10 @@ def anon_client(people: dict[str, User], audit_log: InMemoryAuditLog) -> Generat
         users.add(person)
     app.dependency_overrides[get_order_repository] = lambda: orders
     app.dependency_overrides[get_user_repository] = lambda: users
+    shipments = InMemoryShipmentStore()
     app.dependency_overrides[get_audit_log] = lambda: audit_log
+    app.dependency_overrides[get_shipment_store] = lambda: shipments
+    app.dependency_overrides[get_notice_queue] = lambda: notice_queue
     yield TestClient(app)
     app.dependency_overrides.clear()
 
