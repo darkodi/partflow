@@ -19,6 +19,7 @@ from app.auth.models import Role, User
 from app.auth.security import hash_password
 from app.db.models import SupplierRow
 from app.db.session import get_session_factory
+from app.queue.shipments import create_shipment_queues, get_sqs, queue_name
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import DuplicateEmailError
 
@@ -90,6 +91,22 @@ def init_audit_table(args: argparse.Namespace) -> int:
     return 0
 
 
+def init_queues(args: argparse.Namespace) -> int:
+    endpoint = os.environ.get("AWS_ENDPOINT_URL")
+    if not endpoint and not args.allow_aws:  # same cost guard as init-audit-table
+        print(
+            "AWS_ENDPOINT_URL is not set, so this would create queues in real AWS.\n"
+            "For local work set it to the LocalStack address (see .env.example).\n"
+            "To really use AWS, pass --allow-aws.",
+            file=sys.stderr,
+        )
+        return 1
+    name = queue_name()
+    create_shipment_queues(get_sqs(), name)
+    print(f"Queues {name!r} and '{name}-dlq' are ready at {endpoint or 'AWS'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="partflow")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -104,6 +121,9 @@ def main() -> int:
     audit = commands.add_parser("init-audit-table", help="create the DynamoDB audit table")
     audit.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
     audit.set_defaults(handler=init_audit_table)
+    queues = commands.add_parser("init-queues", help="create the SQS shipment queues")
+    queues.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
+    queues.set_defaults(handler=init_queues)
     args = parser.parse_args()
     return int(args.handler(args))
 
