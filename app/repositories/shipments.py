@@ -3,11 +3,15 @@
 import uuid
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db.models import ShipmentRow
+
+
+class ShipmentNotFoundError(Exception):
+    """A queued notice has no saved shipment. Should be impossible: we save before we queue."""
 
 
 class TrackingNumberConflictError(Exception):
@@ -51,19 +55,37 @@ class ShipmentStore(Protocol):
         """True if the notice is new, False if the same notice was already recorded."""
         ...
 
+    def settle(self, order_id: uuid.UUID, tracking_no: str, new_status: str) -> bool:
+        """Move RECEIVED to CONFIRMED or REJECTED. True only for the call that did it.
+
+        A shipment that is already settled returns False, which makes the worker idempotent.
+        Raises ShipmentNotFoundError if no such shipment exists.
+        """
+        ...
+
 
 class InMemoryShipmentStore:
     def __init__(self) -> None:
         self._order_by_tracking: dict[str, uuid.UUID] = {}
+        self.status_by_tracking: dict[str, str] = {}
 
     def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
         existing = self._order_by_tracking.get(tracking_no)
         if existing is None:
             self._order_by_tracking[tracking_no] = order_id
+            self.status_by_tracking[tracking_no] = "RECEIVED"
             return True
         if existing != order_id:
             raise TrackingNumberConflictError
         return False
+
+    def settle(self, order_id: uuid.UUID, tracking_no: str, new_status: str) -> bool:
+        if self._order_by_tracking.get(tracking_no) != order_id:
+            raise ShipmentNotFoundError
+        if self.status_by_tracking[tracking_no] != "RECEIVED":
+            return False
+        self.status_by_tracking[tracking_no] = new_status
+        return True
 
 
 class PostgresShipmentStore:
@@ -72,3 +94,30 @@ class PostgresShipmentStore:
 
     def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
         return record_shipment(self._session, order_id, tracking_no, raw_notice)
+
+    def settle(self, order_id: uuid.UUID, tracking_no: str, new_status: str) -> bool:
+        # One atomic statement: "change it, but only if it is still RECEIVED". Two workers
+        # racing on the same notice: the database lets exactly one of them win.
+        stmt = (
+            update(ShipmentRow)
+            .where(
+                ShipmentRow.tracking_no == tracking_no,
+                ShipmentRow.order_id == order_id,
+                ShipmentRow.status == "RECEIVED",
+            )
+            .values(status=new_status)
+            .returning(ShipmentRow.id)
+        )
+        changed = self._session.execute(stmt).scalar_one_or_none() is not None
+        if not changed:
+            exists = self._session.scalar(
+                select(ShipmentRow.id).where(
+                    ShipmentRow.tracking_no == tracking_no, ShipmentRow.order_id == order_id
+                )
+            )
+            self._session.rollback()
+            if exists is None:
+                raise ShipmentNotFoundError
+            return False
+        self._session.commit()
+        return True

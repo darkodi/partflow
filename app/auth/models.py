@@ -10,6 +10,9 @@ class Role(StrEnum):
     BUYER = "buyer"  # creates and manages purchase orders
     SUPPLIER = "supplier"  # sees only the orders addressed to their company
     ADMIN = "admin"
+    # Not a person: the actor in the audit log for automatic work (the shipment worker).
+    # No user can have this role: the users table does not allow it.
+    SYSTEM = "system"
 
 
 class User(BaseModel):

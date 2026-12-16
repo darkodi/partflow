@@ -17,11 +17,13 @@ from sqlalchemy.exc import IntegrityError
 from app.audit.table import create_audit_table, get_dynamodb, table_name
 from app.auth.models import Role, User
 from app.auth.security import hash_password
+from app.core.logging import configure_logging
 from app.db.models import SupplierRow
 from app.db.session import get_session_factory
 from app.queue.shipments import create_shipment_queues, get_sqs, queue_name
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import DuplicateEmailError
+from app.worker.local import poll_once
 
 MIN_PASSWORD_LENGTH = 12
 
@@ -107,12 +109,35 @@ def init_queues(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_worker(args: argparse.Namespace) -> int:
+    if not os.environ.get("AWS_ENDPOINT_URL") and not args.allow_aws:
+        print(
+            "AWS_ENDPOINT_URL is not set: refusing to use real AWS without --allow-aws.",
+            file=sys.stderr,
+        )
+        return 1
+    configure_logging()
+    sqs = get_sqs()
+    url = create_shipment_queues(sqs, queue_name())
+    print(f"Worker listening on {queue_name()!r} (Ctrl+C to stop)")
+    try:
+        while True:
+            handled = poll_once(sqs, url, wait_seconds=0 if args.once else 5)
+            if args.once:
+                print(f"Handled {handled} message(s)")
+                return 0
+    except KeyboardInterrupt:
+        return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="partflow")
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create-user", help="create a user (asks for the password)")
     create.add_argument("--email", required=True)
-    create.add_argument("--role", required=True, choices=[r.value for r in Role])
+    create.add_argument(
+        "--role", required=True, choices=[r.value for r in Role if r is not Role.SYSTEM]
+    )
     create.add_argument("--supplier-id", type=int, help="required for role 'supplier'")
     create.set_defaults(handler=create_user)
     supplier = commands.add_parser("create-supplier", help="create a supplier company")
@@ -124,6 +149,10 @@ def main() -> int:
     queues = commands.add_parser("init-queues", help="create the SQS shipment queues")
     queues.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
     queues.set_defaults(handler=init_queues)
+    worker = commands.add_parser("run-worker", help="process shipment notices from the queue")
+    worker.add_argument("--once", action="store_true", help="handle one batch and exit")
+    worker.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
+    worker.set_defaults(handler=run_worker)
     args = parser.parse_args()
     return int(args.handler(args))
 

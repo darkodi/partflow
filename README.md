@@ -15,6 +15,7 @@ docker compose up -d                     # start Postgres, Redis (cache) and Loc
 uv run --env-file .env alembic upgrade head                          # create the tables
 uv run --env-file .env python -m app.cli init-audit-table             # DynamoDB table (in LocalStack)
 uv run --env-file .env python -m app.cli init-queues                  # SQS queues + dead-letter queue (LocalStack)
+uv run --env-file .env python -m app.cli run-worker                   # process shipment notices (Ctrl+C stops)
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
 uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
