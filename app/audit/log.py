@@ -37,6 +37,9 @@ class AuditAction(StrEnum):
     ORDER_CANCELLED = "ORDER_CANCELLED"
     SHIPMENT_CONFIRMED = "SHIPMENT_CONFIRMED"
     SHIPMENT_REJECTED = "SHIPMENT_REJECTED"
+    # A signed link was handed out. (Whether the file was then really sent is S3's business.)
+    DOCUMENT_UPLOAD_ISSUED = "DOCUMENT_UPLOAD_ISSUED"
+    DOCUMENT_DOWNLOAD_ISSUED = "DOCUMENT_DOWNLOAD_ISSUED"
 
 
 class AuditEvent(BaseModel):

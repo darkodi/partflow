@@ -124,6 +124,23 @@ class ShipmentRow(Base):
     created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
 
 
+class DocumentRow(Base):
+    """A document a supplier attached to an order. The file is in S3; this row is the record."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("char_length(filename) BETWEEN 1 AND 255", name="filename_length"),
+        Index("ix_documents_order_id", "order_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("purchase_orders.id"))
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+
 class UserRow(Base):
     __tablename__ = "users"
     __table_args__ = (

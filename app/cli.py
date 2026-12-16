@@ -23,6 +23,7 @@ from app.db.session import get_session_factory
 from app.queue.shipments import create_shipment_queues, get_sqs, queue_name
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import DuplicateEmailError
+from app.storage.documents import bucket_name, create_documents_bucket, get_s3
 from app.worker.local import poll_once
 
 MIN_PASSWORD_LENGTH = 12
@@ -109,6 +110,23 @@ def init_queues(args: argparse.Namespace) -> int:
     return 0
 
 
+def init_bucket(args: argparse.Namespace) -> int:
+    endpoint = os.environ.get("AWS_ENDPOINT_URL")
+    if not endpoint and not args.allow_aws:  # same cost guard as the other init commands
+        print(
+            "AWS_ENDPOINT_URL is not set, so this would create a bucket in real AWS.\n"
+            "For local work set it to the LocalStack address (see .env.example).\n"
+            "To really use AWS, pass --allow-aws.",
+            file=sys.stderr,
+        )
+        return 1
+    name = bucket_name()
+    region = os.environ.get("AWS_DEFAULT_REGION", "us-east-1")
+    create_documents_bucket(get_s3(), name, region)
+    print(f"Bucket {name!r} is ready at {endpoint or 'AWS'} (private, encrypted, versioned)")
+    return 0
+
+
 def run_worker(args: argparse.Namespace) -> int:
     if not os.environ.get("AWS_ENDPOINT_URL") and not args.allow_aws:
         print(
@@ -149,6 +167,9 @@ def main() -> int:
     queues = commands.add_parser("init-queues", help="create the SQS shipment queues")
     queues.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
     queues.set_defaults(handler=init_queues)
+    bucket = commands.add_parser("init-bucket", help="create the S3 documents bucket")
+    bucket.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
+    bucket.set_defaults(handler=init_bucket)
     worker = commands.add_parser("run-worker", help="process shipment notices from the queue")
     worker.add_argument("--once", action="store_true", help="handle one batch and exit")
     worker.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")

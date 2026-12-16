@@ -25,6 +25,11 @@ from app.queue.shipments import (
     queue_name,
 )
 from app.repositories.cached_orders import CachedOrderRepository
+from app.repositories.documents import (
+    DocumentRepository,
+    InMemoryDocumentRepository,
+    PostgresDocumentRepository,
+)
 from app.repositories.orders import InMemoryOrderRepository, OrderRepository
 from app.repositories.postgres_orders import PostgresOrderRepository
 from app.repositories.postgres_users import PostgresUserRepository
@@ -34,6 +39,13 @@ from app.repositories.shipments import (
     ShipmentStore,
 )
 from app.repositories.users import InMemoryUserRepository, UserRepository
+from app.storage.documents import (
+    DocumentStorage,
+    InMemoryDocumentStorage,
+    S3DocumentStorage,
+    bucket_name,
+    get_s3,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -123,11 +135,38 @@ def get_notice_queue() -> NoticeQueue:
     raise RuntimeError(f"unknown QUEUE_BACKEND {backend!r} (use 'memory' or 'sqs')")
 
 
+@lru_cache
+def _memory_documents() -> InMemoryDocumentRepository:
+    return InMemoryDocumentRepository()
+
+
+def get_document_repository(session: OptionalSession) -> DocumentRepository:
+    return _memory_documents() if session is None else PostgresDocumentRepository(session)
+
+
+@lru_cache
+def _memory_storage() -> InMemoryDocumentStorage:
+    return InMemoryDocumentStorage()
+
+
+@lru_cache
+def get_document_storage() -> DocumentStorage:
+    """DOCUMENTS_BACKEND picks the file store: "memory" (default) or "s3"."""
+    backend = os.environ.get("DOCUMENTS_BACKEND", "memory")
+    if backend == "memory":
+        return _memory_storage()
+    if backend == "s3":
+        return S3DocumentStorage(get_s3(), bucket_name())
+    raise RuntimeError(f"unknown DOCUMENTS_BACKEND {backend!r} (use 'memory' or 's3')")
+
+
 # A reusable "type with instructions": endpoints just write `repo: OrderRepo`.
 OrderRepo = Annotated[OrderRepository, Depends(get_order_repository)]
 UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
 Audit = Annotated[AuditLog, Depends(get_audit_log)]
 Shipments = Annotated[ShipmentStore, Depends(get_shipment_store)]
+Documents = Annotated[DocumentRepository, Depends(get_document_repository)]
+Storage = Annotated[DocumentStorage, Depends(get_document_storage)]
 NoticeSender = Annotated[NoticeQueue, Depends(get_notice_queue)]
 
 # auto_error=False: we answer with our own, uniform 401 instead of FastAPI's default text.

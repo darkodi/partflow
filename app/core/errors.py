@@ -9,6 +9,7 @@ from app.models import InvalidTransitionError
 from app.queue.shipments import QueueUnavailableError
 from app.repositories.orders import UnknownSupplierError
 from app.repositories.shipments import TrackingNumberConflictError
+from app.storage.documents import DocumentStorageUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,13 @@ def register_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"detail": "Shipment queue unavailable, please retry"},
+        )
+
+    @app.exception_handler(DocumentStorageUnavailableError)
+    async def storage_unavailable(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "Document storage unavailable, please retry"},
         )
 
     @app.exception_handler(TrackingNumberConflictError)

@@ -15,6 +15,7 @@ docker compose up -d                     # start Postgres, Redis (cache) and Loc
 uv run --env-file .env alembic upgrade head                          # create the tables
 uv run --env-file .env python -m app.cli init-audit-table             # DynamoDB table (in LocalStack)
 uv run --env-file .env python -m app.cli init-queues                  # SQS queues + dead-letter queue (LocalStack)
+uv run --env-file .env python -m app.cli init-bucket                  # S3 documents bucket (LocalStack)
 uv run --env-file .env python -m app.cli run-worker                   # process shipment notices (Ctrl+C stops)
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
@@ -42,6 +43,8 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 | GET | `/orders/{id}/audit` | buyer, admin | history of one order, oldest first |
 | GET | `/audit?actor_id=` | admin | everything one user did, newest first |
 | POST | `/orders/{id}/shipments` | supplier (own orders) | announce a shipment: saved as RECEIVED, queued, `202` |
+| POST | `/orders/{id}/documents` | supplier (own orders) | get a 5-minute signed form to upload a file straight to S3 |
+| GET | `/orders/{id}/documents/{doc}/download` | any user who can see the order | get a 60-second signed download link |
 
 401 means "not logged in" (missing, bad or expired token). 403 means "logged in, but this role
 may not do that".

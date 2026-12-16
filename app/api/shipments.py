@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.dependencies import NoticeSender, OrderRepo, Shipments, SupplierOnly
-from app.auth.policy import can_view_order
+from app.api.lookup import get_order_or_404
 from app.models import OrderStatus
 from app.queue.shipments import ShipmentNotice
 from app.schemas.shipments import ShipmentAccepted, ShipmentNoticeRequest
@@ -28,10 +28,7 @@ def send_shipment_notice(
 
     The real work (confirm or reject) happens later in a worker, so this stays fast.
     """
-    order = orders.get(order_id)
-    # Same 404 for "missing" and "someone else's", as everywhere else.
-    if order is None or not can_view_order(user, order):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    order = get_order_or_404(orders, user, order_id)
     if order.status != OrderStatus.CONFIRMED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Only a confirmed order can ship"

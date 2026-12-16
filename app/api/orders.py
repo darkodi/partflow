@@ -1,12 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query, status
 
 from app.api.dependencies import Audit, BuyerOrAdmin, CurrentUser, OrderRepo
+from app.api.lookup import get_order_or_404
 from app.audit.log import AuditAction, AuditEvent, Details
 from app.auth.models import User
-from app.auth.policy import can_view_order, supplier_scope
+from app.auth.policy import supplier_scope
 from app.models import PurchaseOrder
 from app.schemas.orders import CreateOrderRequest, OrderResponse
 
@@ -53,20 +54,9 @@ def _record(
     )
 
 
-def _get_or_404(
-    repo: OrderRepo, user: User, order_id: UUID, *, fresh: bool = False
-) -> PurchaseOrder:
-    order = repo.get(order_id, fresh=fresh)
-    # Someone else's order gets the SAME 404 as a missing one. A 403 would confirm that the
-    # order exists, which is information the caller has no right to.
-    if order is None or not can_view_order(user, order):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    return order
-
-
 @router.get("/{order_id}", response_model=OrderResponse)
 def get_order(order_id: UUID, repo: OrderRepo, user: CurrentUser) -> OrderResponse:
-    return OrderResponse.from_order(_get_or_404(repo, user, order_id))
+    return OrderResponse.from_order(get_order_or_404(repo, user, order_id))
 
 
 @router.post("/{order_id}/confirm", response_model=OrderResponse)
@@ -74,7 +64,7 @@ def confirm_order(
     order_id: UUID, repo: OrderRepo, user: BuyerOrAdmin, audit: Audit
 ) -> OrderResponse:
     # fresh=True: a change is decided on the real data, never on a cached copy.
-    order = _get_or_404(repo, user, order_id, fresh=True)
+    order = get_order_or_404(repo, user, order_id, fresh=True)
     before = order.status
     order.confirm()  # may raise InvalidTransitionError, which becomes a 409
     repo.save(order)
@@ -86,7 +76,7 @@ def confirm_order(
 def cancel_order(
     order_id: UUID, repo: OrderRepo, user: BuyerOrAdmin, audit: Audit
 ) -> OrderResponse:
-    order = _get_or_404(repo, user, order_id, fresh=True)
+    order = get_order_or_404(repo, user, order_id, fresh=True)
     before = order.status
     order.cancel()  # may raise InvalidTransitionError, which becomes a 409
     repo.save(order)

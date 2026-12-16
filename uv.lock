@@ -203,6 +203,9 @@ wheels = [
 dynamodb = [
     { name = "mypy-boto3-dynamodb" },
 ]
+s3 = [
+    { name = "mypy-boto3-s3" },
+]
 sqs = [
     { name = "mypy-boto3-sqs" },
 ]
@@ -904,6 +907,10 @@ dynamodb = [
     { name = "docker" },
     { name = "py-partiql-parser" },
 ]
+s3 = [
+    { name = "py-partiql-parser" },
+    { name = "pyyaml" },
+]
 
 [[package]]
 name = "mypy"
@@ -969,6 +976,15 @@ wheels = [
 ]
 
 [[package]]
+name = "mypy-boto3-s3"
+version = "1.44.14"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/31/1ffd325ba0d513e269e1ee297535f5b3277630d68f61946f219a5533d345/mypy_boto3_s3-1.44.14.tar.gz", hash = "sha256:5ab738d5a81ac77c26282fdfff91e3dd4ef7e4dd28dc741538643946f2486b3d", size = 80611, upload-time = "2026-11-30T01:02:56.256Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fd/13/a879c6adc6fc468f3244df90c49100669ca80eadd9e33fc6dbab62fa5472/mypy_boto3_s3-1.44.14-py3-none-any.whl", hash = "sha256:4c801070710d0f6dceaf92e62f0dd4cff5da7e97217fafdaad115e1785923d5a", size = 88128, upload-time = "2026-11-30T01:02:54.346Z" },
+]
+
+[[package]]
 name = "mypy-boto3-sqs"
 version = "1.44.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1026,9 +1042,9 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "boto3-stubs", extra = ["dynamodb", "sqs"] },
+    { name = "boto3-stubs", extra = ["dynamodb", "s3", "sqs"] },
     { name = "httpx2" },
-    { name = "moto", extra = ["dynamodb"] },
+    { name = "moto", extra = ["dynamodb", "s3"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
@@ -1050,9 +1066,9 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "boto3-stubs", extras = ["dynamodb", "sqs"], specifier = ">=1.44.23" },
+    { name = "boto3-stubs", extras = ["dynamodb", "s3", "sqs"], specifier = ">=1.44.23" },
     { name = "httpx2", specifier = ">=2.18.1" },
-    { name = "moto", extras = ["dynamodb", "sqs"], specifier = ">=5.2.7" },
+    { name = "moto", extras = ["dynamodb", "s3", "sqs"], specifier = ">=5.2.7" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.7" },

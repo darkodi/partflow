@@ -19,9 +19,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "boto3-stubs[dynamodb,sqs]>=1.44.23",
+    "boto3-stubs[dynamodb,s3,sqs]>=1.44.23",
     "httpx2>=2.18.1",
-    "moto[dynamodb,sqs]>=5.2.7",
+    "moto[dynamodb,s3,sqs]>=5.2.7",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
