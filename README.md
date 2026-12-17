@@ -77,7 +77,8 @@ may not do that".
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 
 How it fits together, and the trade-offs (idempotency, retries, outbox, cache, connection math):
-[docs/design.md](docs/design.md).
+[docs/design.md](docs/design.md). Worked root-cause examples (DLQ spike, stale cache, pool exhaustion,
+a lost queue message): [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Roadmap
 
