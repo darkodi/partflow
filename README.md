@@ -76,6 +76,9 @@ may not do that".
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 
+How it fits together, and the trade-offs (idempotency, retries, outbox, cache, connection math):
+[docs/design.md](docs/design.md).
+
 ## Roadmap
 
 Each step is one commit, tagged `module-N.M`, so the history reads as a learning path.
@@ -86,7 +89,7 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 3: PostgreSQL, SQLAlchemy, Alembic (schema, migrations, idempotent shipments)
 - [x] 4: DynamoDB audit log
 - [x] 5: auth (JWT, roles), Redis caching, privacy
-- [ ] 6: testing with real services, CI
-- [ ] 7: AWS (SQS, Lambda, S3, CDK)
+- [x] 6: testing with real services (testcontainers, end to end), CI
+- [x] 7: AWS (SQS, DLQ, worker, S3 presigned URLs, CDK app: synth only, not deployed)
 - [ ] 8: Docker and Kubernetes (local `kind`)
 - [ ] 9: React + TypeScript UI
