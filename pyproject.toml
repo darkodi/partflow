@@ -24,6 +24,7 @@ dev = [
     "moto[dynamodb,s3,sqs]>=5.2.7",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
     "testcontainers[postgres]>=4.15.0",
 ]
@@ -58,3 +59,13 @@ python_version = "3.12"
 mypy_path = ["infra"]  # so tests can import the CDK stack
 strict = true
 files = ["app", "tests"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true       # also check that both sides of every if/else were run
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true  # list only the files that still have gaps
+# A floor, not a goal: CI fails if coverage ever drops below it. Raise it as tests grow.
+fail_under = 85

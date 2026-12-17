@@ -1,5 +1,7 @@
 # PartFlow
 
+[![CI](https://github.com/darkodi/partflow/actions/workflows/ci.yml/badge.svg)](https://github.com/darkodi/partflow/actions/workflows/ci.yml)
+
 A small supply-chain service: buyers create purchase orders, suppliers confirm them,
 send shipment notices and upload documents.
 
@@ -22,7 +24,10 @@ uv run --env-file .env python -m app.cli create-user --email buyer@example.com -
 uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
 ```
 
-Checks (they need no database): `uv run pytest`, `uv run ruff check .`, `uv run mypy`.
+Checks (the same ones CI runs): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
+`uv run pytest --cov`. The integration tests start a throwaway PostgreSQL with testcontainers, so
+Docker must be running (it is not your Compose database). No Docker? Skip them with
+`uv run pytest -m "not integration"`.
 
 Accounts are created by an operator with the CLI. The password is typed at a prompt, and there is
 no public sign-up on purpose. A `supplier` user must be linked to a company:
