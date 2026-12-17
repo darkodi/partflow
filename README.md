@@ -76,6 +76,8 @@ may not do that".
 - Every request gets an `X-Request-ID`, which appears in every log line. Logs never contain request bodies.
 - Errors are mapped in one place: 409 for state conflicts, 422 without echoing client input, a generic 500 with a request id.
 
+The web dashboard (React + TypeScript, types generated from the API) is in [web/](web/README.md).
+
 How it fits together, and the trade-offs (idempotency, retries, outbox, cache, connection math):
 [docs/design.md](docs/design.md). Worked root-cause examples (DLQ spike, stale cache, pool exhaustion,
 a lost queue message): [docs/troubleshooting.md](docs/troubleshooting.md).

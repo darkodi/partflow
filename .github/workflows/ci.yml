@@ -48,3 +48,42 @@ jobs:
       # GitHub sets CI=true, so a missing Docker FAILS here instead of skipping the tests.
       - name: Tests with coverage
         run: uv run pytest --cov
+
+  # The web app: checked on its own, because it needs Node instead of Python.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # ci = install exactly what package-lock.json says. --ignore-scripts = no package may run
+      # code during install (a common way supply-chain attacks work).
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # The types are generated from the API contract. If someone changed the contract but
+      # forgot to regenerate them, this step fails.
+      - name: Generated API types are up to date
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Types (tsc, strict)
+        run: npm run typecheck
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

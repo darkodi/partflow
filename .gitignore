@@ -24,3 +24,6 @@ node_modules/
 
 # CDK output (generated)
 cdk.out/
+
+# Web app build output
+web/dist/
