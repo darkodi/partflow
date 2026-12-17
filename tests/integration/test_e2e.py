@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, make_url, text
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_audit_log, get_document_storage, get_notice_queue
@@ -72,7 +73,16 @@ class Stack:
         return int(attrs["ApproximateNumberOfMessages"])
 
 
+def assert_throwaway_database(url: URL) -> None:
+    """TRUNCATE deletes every row, so only ever allow it on the testcontainers database.
+
+    That container's user and database are both "test". Your Compose database uses other names.
+    """
+    assert (url.username, url.database) == ("test", "test"), "refusing: not the test database"
+
+
 def _reset(engine: Engine) -> None:
+    assert_throwaway_database(engine.url)
     for cached in CACHED:
         cached.cache_clear()
     with engine.begin() as connection:
@@ -198,3 +208,15 @@ def test_sad_path_order_cancelled_before_the_worker_runs(stack: Stack) -> None:
     # A rejection is a normal answer, not a failure: the message is gone and the DLQ is empty.
     assert stack.run_worker() == 0
     assert stack.dlq_size() == 0
+
+
+def test_the_cleanup_guard_accepts_only_the_throwaway_database() -> None:
+    """Checks the guard on plain URL objects: no connection, nothing is deleted."""
+    assert_throwaway_database(make_url("postgresql+psycopg://test:x@localhost:49321/test"))
+    for url in (
+        "postgresql+psycopg://partflow:x@localhost:5432/partflow",  # a dev-style database
+        "postgresql+psycopg://test:x@localhost:5432/partflow",  # right user, wrong database
+        "postgresql+psycopg://partflow:x@localhost:5432/test",  # wrong user, right database
+    ):
+        with pytest.raises(AssertionError):
+            assert_throwaway_database(make_url(url))
