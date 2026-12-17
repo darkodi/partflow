@@ -71,6 +71,19 @@ def create_shipment_queues(sqs: "SQSClient", name: str) -> str:
     )["QueueUrl"]
 
 
+def find_shipment_queue(sqs: "SQSClient", name: str) -> str:
+    """Look up the main queue's URL. Unlike create_shipment_queues it never creates anything.
+
+    The running API uses this one, so its IAM policy needs only sqs:GetQueueUrl, not
+    sqs:CreateQueue. The queue is created beforehand: `init-queues` locally, CDK in AWS.
+    """
+    try:
+        return sqs.get_queue_url(QueueName=name)["QueueUrl"]
+    except (BotoCoreError, ClientError) as exc:
+        logger.error("Queue lookup failed: %s", type(exc).__name__)
+        raise QueueUnavailableError from None
+
+
 def send_notice(sqs: "SQSClient", queue_url: str, notice: ShipmentNotice) -> str:
     """Put one notice on the queue. Returns the SQS message id."""
     return sqs.send_message(QueueUrl=queue_url, MessageBody=notice.model_dump_json())["MessageId"]

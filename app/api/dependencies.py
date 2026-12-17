@@ -20,7 +20,7 @@ from app.queue.shipments import (
     InMemoryNoticeQueue,
     NoticeQueue,
     SqsNoticeQueue,
-    create_shipment_queues,
+    find_shipment_queue,
     get_sqs,
     queue_name,
 )
@@ -130,8 +130,9 @@ def get_notice_queue() -> NoticeQueue:
         return _memory_queue()
     if backend == "sqs":
         sqs = get_sqs()
-        # create_queue returns the existing queue, so this also gives us its URL. It is cached.
-        return SqsNoticeQueue(sqs, create_shipment_queues(sqs, queue_name()))
+        # Only looks the queue up (least privilege: the API may not create queues).
+        # Run `init-queues` first locally; in AWS the CDK stack creates it.
+        return SqsNoticeQueue(sqs, find_shipment_queue(sqs, queue_name()))
     raise RuntimeError(f"unknown QUEUE_BACKEND {backend!r} (use 'memory' or 'sqs')")
 
 

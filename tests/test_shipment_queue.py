@@ -11,8 +11,10 @@ from pydantic import ValidationError
 
 from app.queue.shipments import (
     MAX_RECEIVES,
+    QueueUnavailableError,
     ShipmentNotice,
     create_shipment_queues,
+    find_shipment_queue,
     send_notice,
 )
 
@@ -34,6 +36,19 @@ def notice() -> ShipmentNotice:
 def test_creating_the_queues_twice_is_harmless() -> None:
     sqs = boto3.client("sqs")
     assert create_shipment_queues(sqs, "ship") == create_shipment_queues(sqs, "ship")
+
+
+def test_finding_the_queue_returns_the_same_url_as_creating_it() -> None:
+    sqs = boto3.client("sqs")
+    url = create_shipment_queues(sqs, "ship")
+    assert find_shipment_queue(sqs, "ship") == url
+
+
+def test_finding_a_missing_queue_creates_nothing_and_reports_unavailable() -> None:
+    sqs = boto3.client("sqs")
+    with pytest.raises(QueueUnavailableError):
+        find_shipment_queue(sqs, "ship")
+    assert "QueueUrls" not in sqs.list_queues()
 
 
 def test_the_main_queue_redrives_to_the_dead_letter_queue() -> None:
