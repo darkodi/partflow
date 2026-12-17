@@ -21,3 +21,6 @@ htmlcov/
 # Infra build output
 cdk.out/
 node_modules/
+
+# CDK output (generated)
+cdk.out/

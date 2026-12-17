@@ -26,6 +26,13 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+infra = [
+    "aws-cdk-lib>=2.279.0",
+    "constructs>=10.8.1",
+]
+
+[tool.uv]
+default-groups = ["dev", "infra"]  # `uv run pytest` also installs the CDK library
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,5 +53,6 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"
+mypy_path = ["infra"]  # so tests can import the CDK stack
 strict = true
 files = ["app", "tests"]
