@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/darkodi/partflow/actions/workflows/ci.yml/badge.svg)](https://github.com/darkodi/partflow/actions/workflows/ci.yml)
 
-A small supply-chain service: buyers create purchase orders, suppliers confirm them,
-send shipment notices and upload documents.
+A small supply-chain service: buyers create and confirm purchase orders,
+suppliers send shipment notices and upload documents.
 
 Built as a learning and reference project. Stack: Python 3.12, FastAPI, PostgreSQL,
 Redis, DynamoDB, S3, SQS + Lambda, Docker, Kubernetes, AWS CDK, React + TypeScript.

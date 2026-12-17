@@ -1,6 +1,6 @@
 # PartFlow design
 
-A small supply-chain service. Buyers create purchase orders, suppliers confirm them, announce
+A small supply-chain service. Buyers create and confirm purchase orders; suppliers announce
 shipments and upload documents. This page explains how it is built, **why**, and what it costs.
 Every claim points at code or a test, so you can check it.
 

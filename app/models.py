@@ -49,7 +49,7 @@ class PurchaseOrder(BaseModel):
         return sum(line.quantity for line in self.lines)
 
     def confirm(self) -> None:
-        """Supplier confirms the order. Only a DRAFT can be confirmed."""
+        """The buyer (or an admin) confirms the order. Only a DRAFT can be confirmed."""
         if self.status is not OrderStatus.DRAFT:
             raise InvalidTransitionError(self.status, OrderStatus.CONFIRMED)
         self.status = OrderStatus.CONFIRMED
