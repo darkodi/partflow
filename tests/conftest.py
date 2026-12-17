@@ -2,6 +2,7 @@ from collections.abc import Callable, Generator
 
 import pytest
 from fastapi.testclient import TestClient
+from moto import mock_aws
 
 from app.api.dependencies import (
     get_audit_log,
@@ -86,3 +87,17 @@ def client(anon_client: TestClient, people: dict[str, User]) -> TestClient:
     """The same client, logged in as a buyer. Most order tests just need this."""
     anon_client.headers.update(_bearer(people["buyer"]))
     return anon_client
+
+
+@pytest.fixture
+def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """A pretend AWS (moto) with fake credentials. Files that need it say:
+
+    pytestmark = pytest.mark.usefixtures("fake_aws")
+    """
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")  # fake, accepted by moto only
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
+    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
+    with mock_aws():
+        yield

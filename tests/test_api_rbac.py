@@ -1,6 +1,5 @@
 """Who may call what (roles, 401/403) and which orders they may see (ownership)."""
 
-from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
@@ -8,23 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth.models import User
-
-Bearer = Callable[[User], dict[str, str]]
+from tests.helpers import Bearer, make_order
 
 
 def line() -> dict[str, Any]:
     return {"part_number": "A-1", "quantity": 5}
-
-
-def make_order(c: TestClient, people: dict[str, User], bearer: Bearer, supplier_id: int = 7) -> str:
-    """Create an order as the buyer and return its id."""
-    response = c.post(
-        "/orders",
-        json={"supplier_id": supplier_id, "lines": [line()]},
-        headers=bearer(people["buyer"]),
-    )
-    assert response.status_code == 201
-    return str(response.json()["id"])
 
 
 # ---- 401: not logged in ----------------------------------------------------------------

@@ -1,28 +1,18 @@
 """AuditLog behaviour. The same checks run on the in-memory log and on DynamoDB (moto)."""
 
 import datetime as dt
-from collections.abc import Generator
 from uuid import UUID, uuid4
 
 import boto3
 import pytest
-from moto import mock_aws
 
 from app.audit.log import AuditAction, AuditEvent, AuditLog, DynamoAuditLog, InMemoryAuditLog
 from app.audit.table import create_audit_table
 from app.auth.models import Role
 
+pytestmark = pytest.mark.usefixtures("fake_aws")
+
 T0 = dt.datetime(2026, 12, 15, 10, 0, tzinfo=dt.UTC)
-
-
-@pytest.fixture(autouse=True)
-def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
-    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
-    with mock_aws():
-        yield
 
 
 @pytest.fixture(params=["memory", "dynamodb"])

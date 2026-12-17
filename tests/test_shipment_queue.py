@@ -2,11 +2,9 @@
 
 import json
 import uuid
-from collections.abc import Generator
 
 import boto3
 import pytest
-from moto import mock_aws
 from pydantic import ValidationError
 
 from app.queue.shipments import (
@@ -18,15 +16,7 @@ from app.queue.shipments import (
     send_notice,
 )
 
-
-@pytest.fixture(autouse=True)
-def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")  # fake, accepted by moto only
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
-    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
-    with mock_aws():
-        yield
+pytestmark = pytest.mark.usefixtures("fake_aws")
 
 
 def notice() -> ShipmentNotice:

@@ -1,6 +1,5 @@
 """Document endpoints: who may ask for links, and what the records look like."""
 
-from collections.abc import Callable
 from uuid import UUID
 
 import pytest
@@ -11,13 +10,11 @@ from app.audit.log import AuditAction, InMemoryAuditLog
 from app.auth.models import User
 from app.main import app
 from app.storage.documents import DocumentStorageUnavailableError, InMemoryDocumentStorage
+from tests.helpers import Bearer, make_order
 
 Mem = InMemoryDocumentStorage
 
-ORDER = {"supplier_id": 7, "lines": [{"part_number": "A-1", "quantity": 2}]}
 DOC = {"filename": "invoice 1.pdf", "content_type": "application/pdf"}
-
-Bearer = Callable[[User], dict[str, str]]
 
 
 @pytest.fixture
@@ -25,10 +22,6 @@ def storage() -> InMemoryDocumentStorage:
     store = InMemoryDocumentStorage()
     app.dependency_overrides[get_document_storage] = lambda: store
     return store
-
-
-def make_order(client: TestClient, people: dict[str, User], bearer: Bearer) -> str:
-    return str(client.post("/orders", json=ORDER, headers=bearer(people["buyer"])).json()["id"])
 
 
 def request_upload(

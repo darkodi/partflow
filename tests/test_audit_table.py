@@ -1,27 +1,17 @@
 """The audit table design, checked against moto (an in-memory fake of DynamoDB)."""
 
-from collections.abc import Generator
 from typing import TYPE_CHECKING, Any
 
 import boto3
 import pytest
 from boto3.dynamodb.conditions import Key
-from moto import mock_aws
 
 from app.audit.table import ACTOR_INDEX, create_audit_table
 
+pytestmark = pytest.mark.usefixtures("fake_aws")
+
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
-
-
-@pytest.fixture(autouse=True)
-def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")  # fake, accepted by moto only
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
-    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
-    with mock_aws():
-        yield
 
 
 @pytest.fixture

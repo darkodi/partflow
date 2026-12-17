@@ -8,8 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.audit.log import AuditAction, InMemoryAuditLog
 from app.auth.models import User
-
-ORDER = {"supplier_id": 7, "lines": [{"part_number": "A-1", "quantity": 2}]}
+from tests.helpers import ORDER
 
 
 def test_create_confirm_cancel_each_leave_an_event(

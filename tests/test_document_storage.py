@@ -2,12 +2,10 @@
 
 import base64
 import json
-from collections.abc import Generator
 from urllib.parse import parse_qs, unquote, urlparse
 
 import boto3
 import pytest
-from moto import mock_aws
 
 from app.storage.documents import (
     MAX_DOCUMENT_BYTES,
@@ -17,17 +15,9 @@ from app.storage.documents import (
     get_s3,
 )
 
+pytestmark = pytest.mark.usefixtures("fake_aws")
+
 REGION = "eu-central-1"
-
-
-@pytest.fixture(autouse=True)
-def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")  # fake, accepted by moto only
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", REGION)
-    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
-    with mock_aws():
-        yield
 
 
 @pytest.fixture

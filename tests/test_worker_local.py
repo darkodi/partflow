@@ -1,24 +1,14 @@
 """The local poller against moto SQS: successes are deleted, failures come back."""
 
-from collections.abc import Generator
 from typing import Any
 
 import boto3
 import pytest
-from moto import mock_aws
 
 from app.queue.shipments import create_shipment_queues
 from app.worker import local
 
-
-@pytest.fixture(autouse=True)
-def fake_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
-    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
-    with mock_aws():
-        yield
+pytestmark = pytest.mark.usefixtures("fake_aws")
 
 
 def test_only_the_messages_the_handler_did_not_fail_are_deleted(

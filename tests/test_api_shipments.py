@@ -1,6 +1,5 @@
 """POST /orders/{id}/shipments: who may send a notice, and what happens to it."""
 
-from collections.abc import Callable
 from uuid import UUID
 
 import pytest
@@ -10,18 +9,9 @@ from app.api.dependencies import get_notice_queue
 from app.auth.models import User
 from app.main import app
 from app.queue.shipments import InMemoryNoticeQueue, QueueUnavailableError, ShipmentNotice
+from tests.helpers import ORDER, Bearer, make_order
 
-ORDER = {"supplier_id": 7, "lines": [{"part_number": "A-1", "quantity": 2}]}
 NOTICE = {"tracking_no": "TRK-1"}
-
-Bearer = Callable[[User], dict[str, str]]
-
-
-def confirmed_order(client: TestClient, people: dict[str, User], bearer: Bearer) -> str:
-    headers = bearer(people["buyer"])
-    order_id = client.post("/orders", json=ORDER, headers=headers).json()["id"]
-    client.post(f"/orders/{order_id}/confirm", headers=headers)
-    return str(order_id)
 
 
 def test_supplier_notice_is_accepted_and_queued(
@@ -30,7 +20,7 @@ def test_supplier_notice_is_accepted_and_queued(
     bearer: Bearer,
     notice_queue: InMemoryNoticeQueue,
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     response = anon_client.post(
         f"/orders/{order_id}/shipments", json=NOTICE, headers=bearer(people["supplier7"])
     )
@@ -45,7 +35,7 @@ def test_the_same_notice_twice_is_accepted_and_queued_again(
     bearer: Bearer,
     notice_queue: InMemoryNoticeQueue,
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     headers = bearer(people["supplier7"])
     first = anon_client.post(f"/orders/{order_id}/shipments", json=NOTICE, headers=headers)
     second = anon_client.post(f"/orders/{order_id}/shipments", json=NOTICE, headers=headers)
@@ -56,8 +46,8 @@ def test_the_same_notice_twice_is_accepted_and_queued_again(
 def test_a_tracking_number_of_another_order_is_a_409(
     anon_client: TestClient, people: dict[str, User], bearer: Bearer
 ) -> None:
-    first = confirmed_order(anon_client, people, bearer)
-    second = confirmed_order(anon_client, people, bearer)
+    first = make_order(anon_client, people, bearer, confirmed=True)
+    second = make_order(anon_client, people, bearer, confirmed=True)
     headers = bearer(people["supplier7"])
     anon_client.post(f"/orders/{first}/shipments", json=NOTICE, headers=headers)
     response = anon_client.post(f"/orders/{second}/shipments", json=NOTICE, headers=headers)
@@ -67,7 +57,7 @@ def test_a_tracking_number_of_another_order_is_a_409(
 def test_another_suppliers_order_looks_missing(
     anon_client: TestClient, people: dict[str, User], bearer: Bearer
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     response = anon_client.post(
         f"/orders/{order_id}/shipments", json=NOTICE, headers=bearer(people["supplier8"])
     )
@@ -89,7 +79,7 @@ def test_an_order_that_is_not_confirmed_cannot_ship(
 def test_only_suppliers_may_send_notices(
     anon_client: TestClient, people: dict[str, User], bearer: Bearer, who: str
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     response = anon_client.post(
         f"/orders/{order_id}/shipments", json=NOTICE, headers=bearer(people[who])
     )
@@ -106,7 +96,7 @@ def test_no_token_is_a_401(anon_client: TestClient) -> None:
 def test_bad_notices_are_a_422(
     anon_client: TestClient, people: dict[str, User], bearer: Bearer, body: dict[str, str]
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     response = anon_client.post(
         f"/orders/{order_id}/shipments", json=body, headers=bearer(people["supplier7"])
     )
@@ -119,7 +109,7 @@ def test_a_queue_outage_is_a_503_and_a_retry_works(
     bearer: Bearer,
     notice_queue: InMemoryNoticeQueue,
 ) -> None:
-    order_id = confirmed_order(anon_client, people, bearer)
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
     headers = bearer(people["supplier7"])
 
     class Down:
