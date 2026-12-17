@@ -1,9 +1,12 @@
 -- PartFlow database schema (design reference).
--- In session 3.3 the same tables are created by Alembic migrations, which become
--- the source of truth. This file explains the choices.
+-- The Alembic migrations (migrations/versions) are the source of truth. This file is a
+-- readable summary that explains the choices; update it when a migration changes a table.
+-- Current through migration 0005.
 --
 --   suppliers 1 ──< purchase_orders 1 ──< order_lines
 --   (one supplier has many orders; one order has many lines)
+--   purchase_orders 1 ──< shipments, purchase_orders 1 ──< documents
+--   suppliers 1 ──< users (supplier accounts only), users 1 ──< documents (uploader)
 
 
 -- SUPPLIERS ------------------------------------------------------------------
@@ -62,10 +65,41 @@ CREATE TABLE shipments (
     order_id    uuid NOT NULL REFERENCES purchase_orders (id),
     -- UNIQUE = idempotency key: the same notice twice can never create two rows.
     tracking_no text NOT NULL UNIQUE,
+    -- RECEIVED when the API accepts the notice; the worker then sets CONFIRMED or REJECTED.
+    -- (Migration 0004 replaced the first draft: RECEIVED, IN_TRANSIT, DELIVERED.)
     status      text NOT NULL DEFAULT 'RECEIVED'
-                CHECK (status IN ('RECEIVED', 'IN_TRANSIT', 'DELIVERED')),
+                CHECK (status IN ('RECEIVED', 'CONFIRMED', 'REJECTED')),
     -- jsonb: the notice exactly as the supplier sent it (formats vary), queryable and indexable.
     raw_notice  jsonb NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_shipments_order_id ON shipments (order_id);
+
+
+-- USERS (added in migration 0003) --------------------------------------------
+CREATE TABLE users (
+    id            uuid PRIMARY KEY,
+    -- UNIQUE + lowercase check: "Ann@x.com" and "ann@x.com" cannot be two accounts.
+    email         text NOT NULL UNIQUE CHECK (email = lower(email)),
+    -- Only a password hash is stored, never the password.
+    password_hash text NOT NULL,
+    role          text NOT NULL CHECK (role IN ('buyer', 'supplier', 'admin')),
+    supplier_id   bigint REFERENCES suppliers (id),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    -- A supplier user must belong to a supplier; buyers and admins must not.
+    CHECK ((role = 'supplier') = (supplier_id IS NOT NULL))
+);
+
+
+-- DOCUMENTS (added in migration 0005) ----------------------------------------
+-- Metadata only. The file itself lives in S3; clients upload and download through
+-- short-lived presigned links.
+CREATE TABLE documents (
+    id           uuid PRIMARY KEY,
+    order_id     uuid NOT NULL REFERENCES purchase_orders (id),
+    uploaded_by  uuid NOT NULL REFERENCES users (id),
+    filename     text NOT NULL CHECK (char_length(filename) BETWEEN 1 AND 255),
+    content_type text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_documents_order_id ON documents (order_id);
