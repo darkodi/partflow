@@ -25,6 +25,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+    "testcontainers[postgres]>=4.15.0",
 ]
 infra = [
     "aws-cdk-lib>=2.279.0",
@@ -37,6 +38,7 @@ default-groups = ["dev", "infra"]  # `uv run pytest` also installs the CDK libra
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]          # lets tests do `from app...`
+markers = ["integration: needs Docker (real Postgres via testcontainers). Skip: -m 'not integration'"]
 
 [tool.ruff]
 line-length = 100
