@@ -1,0 +1,16 @@
+# A local Kubernetes cluster: one Docker container acts as the whole "machine".
+#   kind create cluster --config k8s/kind-config.yaml
+#   kind delete cluster --name partflow        # removes it again
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: partflow
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # Our Service will listen on port 30080 inside the cluster (a "NodePort").
+      # This makes it reachable as http://127.0.0.1:8081 on YOUR machine, and only on it:
+      # listenAddress 127.0.0.1 keeps it off the network.
+      - containerPort: 30080
+        hostPort: 8081
+        listenAddress: "127.0.0.1"
+        protocol: TCP

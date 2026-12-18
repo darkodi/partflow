@@ -40,6 +40,19 @@ is two-stage, pinned by digest, runs as a non-root user, has no dev tools, and c
 (`.dockerignore`): settings arrive as environment variables when it runs. The OS packages are
 updated at build time; a Trivy scan reported 0 fixable HIGH/CRITICAL findings.
 
+### Kubernetes (local, free)
+
+A throwaway cluster on your laptop with [kind](https://kind.sigs.k8s.io/) (Kubernetes inside a
+Docker container; no AWS, no cost). Needs `kind` and `kubectl` on your PATH.
+
+```bash
+kind create cluster --config k8s/kind-config.yaml    # the cluster "partflow"
+kubectl --context kind-partflow get nodes            # one node, Ready
+kind delete cluster --name partflow                  # remove it again
+```
+
+The cluster publishes one port, `127.0.0.1:8081`, to your machine only.
+
 Checks (the same ones CI runs): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
 `uv run pytest --cov`. The integration tests start a throwaway PostgreSQL with testcontainers, so
 Docker must be running (it is not your Compose database). No Docker? Skip them with
