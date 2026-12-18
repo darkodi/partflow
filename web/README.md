@@ -14,6 +14,25 @@ npm run dev            # http://localhost:5173
 The browser calls `/api/...` on the dev server, which forwards to the API (`vite.config.ts`).
 So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:port npm run dev`.
 
+## What you can do
+
+1. **Sign in** with a user you created (`python -m app.cli create-user ...`). The app has no
+   built-in accounts and never prefills a password.
+2. **Orders**: the list you are allowed to see (a supplier sees only their own), with counts.
+3. **Order detail**: lines, shipments with status (RECEIVED, CONFIRMED, REJECTED), and the audit
+   history (buyers and admins only; suppliers get a note instead).
+
+It is read-only for now. Confirming orders and the supplier forms come next.
+
+## How sign-in works
+
+- The token (JWT) is kept **in memory only** (`src/api/session.ts`). Never in `localStorage` or
+  a cookie, so an injected script cannot simply read it. A page refresh signs you out.
+- A middleware in `src/api/client.ts` adds `Authorization: Bearer ...` to every call.
+- If the API answers 401 while you hold a token, the app drops it and shows the sign-in screen.
+- Everything from the API is rendered as plain text (React escapes it). There is no
+  `dangerouslySetInnerHTML` anywhere: supplier-supplied text such as tracking numbers is untrusted.
+
 ## Typed API client
 
 The TypeScript types are **generated** from the API's OpenAPI contract, never written by hand:

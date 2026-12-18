@@ -1,72 +1,62 @@
 import { useEffect, useState } from "react";
-import { api } from "./api/client";
+import { signOut } from "./api/auth";
+import type { Me } from "./api/client";
+import { setOnExpired } from "./api/session";
+import { ApiStatus } from "./components/ApiStatus";
+import { LoginForm } from "./components/LoginForm";
+import { OrderDetail } from "./components/OrderDetail";
+import { OrderList } from "./components/OrderList";
 
-// What the screen knows about the API. A union type: exactly one of these at a time.
-type Status =
-  | { state: "loading" }
-  | { state: "up"; service: string; ms: number }
-  | { state: "down"; reason: string };
+export default function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-// Asks the API and returns what it found. A plain function: it changes no screen state itself.
-async function fetchStatus(): Promise<Status> {
-  const started = performance.now();
-  try {
-    // Typed: "/health" must exist in the API, and `data` is { status, service }.
-    const { data, error } = await api.GET("/health");
-    if (data) {
-      return { state: "up", service: data.service, ms: Math.round(performance.now() - started) };
-    }
-    return { state: "down", reason: `unexpected answer (${JSON.stringify(error)})` };
-  } catch {
-    // fetch throws when nothing answers at all (API not running, network down).
-    return { state: "down", reason: "no answer: is the API running on port 8000?" };
-  }
-}
-
-function ApiStatus() {
-  const [status, setStatus] = useState<Status>({ state: "loading" });
-  const [attempt, setAttempt] = useState(0); // bump it to ask again
-
+  // When the API says "your token is no longer valid", go back to the sign-in screen.
   useEffect(() => {
-    let cancelled = false; // ignore a late answer if the screen is gone or a newer check started
-    void fetchStatus().then((result) => {
-      if (!cancelled) setStatus(result);
+    setOnExpired(() => {
+      setMe(null);
+      setSelectedId(null);
+      setNotice("Your session expired. Please sign in again.");
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
+    return () => setOnExpired(null);
+  }, []);
 
-  const checkAgain = () => {
-    setStatus({ state: "loading" });
-    setAttempt((n) => n + 1);
+  const leave = () => {
+    signOut();
+    setMe(null);
+    setSelectedId(null);
+    setNotice(null);
   };
 
   return (
-    <section className="card">
-      <h2>API</h2>
-      {status.state === "loading" && <p className="muted">checking…</p>}
-      {status.state === "up" && (
-        <p>
-          <span className="dot up" /> {status.service} is up <span className="muted">({status.ms} ms)</span>
-        </p>
-      )}
-      {status.state === "down" && (
-        <p>
-          <span className="dot down" /> down <span className="muted">{status.reason}</span>
-        </p>
-      )}
-      <button onClick={checkAgain}>Check again</button>
-    </section>
-  );
-}
-
-export default function App() {
-  return (
     <main>
-      <h1>PartFlow</h1>
-      <p className="muted">Purchase orders, shipment notices and documents.</p>
-      <ApiStatus />
+      <header>
+        <div>
+          <h1>PartFlow</h1>
+          <p className="muted">Purchase orders, shipment notices and documents.</p>
+        </div>
+        {me && (
+          <div className="who">
+            <span>{me.email}</span> <span className="badge role">{me.role}</span>{" "}
+            <button onClick={leave}>Sign out</button>
+          </div>
+        )}
+      </header>
+
+      {me === null ? (
+        <>
+          <LoginForm notice={notice} onSignedIn={(user) => { setNotice(null); setMe(user); }} />
+          <ApiStatus />
+        </>
+      ) : (
+        <>
+          <OrderList selectedId={selectedId} onSelect={setSelectedId} />
+          {selectedId && (
+            <OrderDetail key={selectedId} id={selectedId} canSeeAudit={me.role !== "supplier"} />
+          )}
+        </>
+      )}
     </main>
   );
 }

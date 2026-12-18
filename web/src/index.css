@@ -56,3 +56,28 @@ button {
   cursor: pointer;
 }
 button:hover { border-color: var(--accent); }
+
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.who { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+h3 { margin: 1rem 0 0.25rem; font-size: 0.9rem; color: var(--muted); }
+.error { color: var(--down); }
+form { display: grid; gap: 0.75rem; max-width: 22rem; }
+label { display: grid; gap: 0.25rem; font-size: 0.9rem; color: var(--muted); }
+input {
+  font: inherit; padding: 0.4rem 0.6rem; border-radius: 6px;
+  border: 1px solid var(--line); background: transparent; color: var(--text);
+}
+table { width: 100%; border-collapse: collapse; margin: 0.5rem 0 0.75rem; }
+th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+button.link { border: none; padding: 0; font-family: ui-monospace, monospace; text-decoration: underline; }
+.badge {
+  display: inline-block; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.badge.confirmed { color: var(--up); border-color: var(--up); }
+.badge.cancelled, .badge.rejected { color: var(--down); border-color: var(--down); }
+.badge.received, .badge.draft { color: var(--accent); border-color: var(--accent); }
+ul, ol.timeline { margin: 0.25rem 0 0.75rem; padding-left: 1.2rem; }
+ol.timeline li { margin-bottom: 0.4rem; }
