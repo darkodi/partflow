@@ -28,6 +28,7 @@ if TYPE_CHECKING:  # type-only imports: the stubs are a dev dependency
 logger = logging.getLogger(__name__)
 
 DEFAULT_BUCKET = "partflow-documents"
+DEFAULT_CORS_ORIGIN = "http://localhost:5173"
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 MiB, enforced by S3 itself
 UPLOAD_EXPIRES_SECONDS = 300
 DOWNLOAD_EXPIRES_SECONDS = 60
@@ -53,6 +54,23 @@ class DocumentStorage(Protocol):
 
 def bucket_name() -> str:
     return os.environ.get("DOCUMENTS_BUCKET", DEFAULT_BUCKET)
+
+
+def cors_origins() -> list[str]:
+    """Which websites may upload straight to the bucket (DOCUMENTS_CORS_ORIGINS, comma separated).
+
+    Browsers block a page from posting to another address unless that address says "this
+    origin is allowed". The bucket says it with a CORS rule. Never "*": any site could then
+    use a leaked upload form. The default is the local dev web app.
+    """
+    raw = os.environ.get("DOCUMENTS_CORS_ORIGINS", DEFAULT_CORS_ORIGIN)
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    for origin in origins:
+        if not origin.startswith(("http://", "https://")) or "*" in origin:
+            raise ValueError(f"DOCUMENTS_CORS_ORIGINS: {origin!r} is not an exact http(s) origin")
+    if not origins:
+        raise ValueError("DOCUMENTS_CORS_ORIGINS is empty")
+    return origins
 
 
 def get_s3() -> "S3Client":
@@ -118,7 +136,22 @@ def create_documents_bucket(s3: "S3Client", name: str, region: str) -> None:
             ]
         },
     )
-    # 5. Encrypted in transit: refuse any request that is not HTTPS.
+    # 5. CORS: only our web app's origin may POST the upload form from a browser. (Downloads are
+    #    plain navigations, which CORS does not apply to.)
+    s3.put_bucket_cors(
+        Bucket=name,
+        CORSConfiguration={
+            "CORSRules": [
+                {
+                    "AllowedOrigins": cors_origins(),
+                    "AllowedMethods": ["POST"],
+                    "AllowedHeaders": ["*"],
+                    "MaxAgeSeconds": 3000,
+                }
+            ]
+        },
+    )
+    # 6. Encrypted in transit: refuse any request that is not HTTPS.
     policy = {
         "Version": "2012-10-17",
         "Statement": [

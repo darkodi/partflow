@@ -209,7 +209,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Documents
+         * @description The documents of an order, oldest first. Same visibility rule as the order itself.
+         *
+         *     A record can exist before its file does (the upload is a separate step), so a download of
+         *     such a document answers 409 "File not uploaded yet".
+         */
+        get: operations["list_documents_orders__order_id__documents_get"];
         put?: never;
         /**
          * Request Upload
@@ -303,6 +310,26 @@ export interface components {
              * @enum {string}
              */
             content_type: "application/pdf" | "image/png" | "image/jpeg" | "text/csv";
+        };
+        /**
+         * DocumentResponse
+         * @description One document record. No S3 key and no uploader: the screen needs neither.
+         */
+        DocumentResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** DownloadGrant */
         DownloadGrant: {
@@ -843,6 +870,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShipmentAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_orders__order_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"][];
                 };
             };
             /** @description Validation Error */

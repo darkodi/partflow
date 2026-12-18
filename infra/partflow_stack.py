@@ -61,6 +61,9 @@ class PartFlowStack(cdk.Stack):
         )
 
         # --- Documents bucket (same five settings as create_documents_bucket) ---------
+        # NOT here yet: the CORS rule (locally: DOCUMENTS_CORS_ORIGINS). It must name the real
+        # address of the web app, which does not exist until the app is hosted. Until then a
+        # browser upload to the deployed bucket would be blocked, by design.
         bucket = s3.Bucket(
             self,
             "DocumentsBucket",  # no fixed name: bucket names are global, CDK adds a unique one

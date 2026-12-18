@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { shortId } from "../format";
 import { load, useLoad } from "../load";
 import { Async } from "./Async";
+import { DocumentsPanel } from "./DocumentsPanel";
 import { NoticeForm } from "./NoticeForm";
 import { OrderActions } from "./OrderActions";
 import { StatusBadge } from "./StatusBadge";
@@ -11,7 +12,7 @@ import { StatusBadge } from "./StatusBadge";
 export function OrderDetail(props: {
   id: string;
   canSeeAudit: boolean;
-  canSendNotice: boolean;
+  isSupplier: boolean; // suppliers send notices and upload documents
   canManage: boolean;
   onOrderChanged: () => void; // tells the list to reload too: its counts may have changed
 }) {
@@ -83,9 +84,11 @@ export function OrderDetail(props: {
         }
       </Async>
       {/* Only a supplier, and only for a CONFIRMED order: the API enforces the same rules. */}
-      {props.canSendNotice && order.state === "ready" && order.data.status === "CONFIRMED" && (
+      {props.isSupplier && order.state === "ready" && order.data.status === "CONFIRMED" && (
         <NoticeForm orderId={id} onSent={reloadShipments} />
       )}
+
+      <DocumentsPanel orderId={id} canUpload={props.isSupplier} />
 
       <h3>History</h3>
       {props.canSeeAudit ? (

@@ -49,6 +49,7 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 | GET | `/audit?actor_id=` | admin | everything one user did, newest first |
 | POST | `/orders/{id}/shipments` | supplier (own orders) | announce a shipment: saved as RECEIVED, queued, `202` |
 | GET | `/orders/{id}/shipments` | anyone who may see the order | its shipments with status (RECEIVED, CONFIRMED, REJECTED) |
+| GET | `/orders/{id}/documents` | anyone who may see the order | the order's documents (name, type, date) |
 | POST | `/orders/{id}/documents` | supplier (own orders) | get a 5-minute signed form to upload a file straight to S3 |
 | GET | `/orders/{id}/documents/{doc}/download` | any user who can see the order | get a 60-second signed download link |
 
@@ -96,4 +97,4 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 6: testing with real services (testcontainers, end to end), CI
 - [x] 7: AWS (SQS, DLQ, worker, S3 presigned URLs, CDK app: synth only, not deployed)
 - [ ] 8: Docker and Kubernetes (local `kind`)
-- [ ] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard, 9.4 shipment notice form and confirm/cancel buttons; document upload to come)
+- [x] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard, 9.4 shipment notice form and confirm/cancel buttons, 9.5 document upload and download)

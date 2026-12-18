@@ -58,7 +58,7 @@ export default function App() {
               key={selectedId}
               id={selectedId}
               canSeeAudit={me.role !== "supplier"}
-              canSendNotice={me.role === "supplier"}
+              isSupplier={me.role === "supplier"}
               canManage={me.role !== "supplier"}
               onOrderChanged={() => setListVersion((v) => v + 1)}
             />

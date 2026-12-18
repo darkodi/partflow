@@ -11,6 +11,7 @@ from app.storage.documents import (
     MAX_DOCUMENT_BYTES,
     DocumentStorageUnavailableError,
     S3DocumentStorage,
+    cors_origins,
     create_documents_bucket,
     get_s3,
 )
@@ -85,3 +86,26 @@ def test_a_storage_outage_is_reported_not_leaked() -> None:
     broken = S3DocumentStorage(s3, "docs")
     with pytest.raises(DocumentStorageUnavailableError):
         broken.exists("k")
+
+
+def test_the_bucket_allows_uploads_only_from_our_web_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DOCUMENTS_CORS_ORIGINS", "http://localhost:5173, https://app.example.com")
+    s3 = get_s3()
+    create_documents_bucket(s3, "docs", REGION)
+    [rule] = s3.get_bucket_cors(Bucket="docs")["CORSRules"]
+    assert rule["AllowedOrigins"] == ["http://localhost:5173", "https://app.example.com"]
+    assert rule["AllowedMethods"] == ["POST"]  # uploads only; downloads are plain navigations
+
+
+def test_the_default_origin_is_the_local_web_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DOCUMENTS_CORS_ORIGINS", raising=False)
+    assert cors_origins() == ["http://localhost:5173"]
+
+
+@pytest.mark.parametrize("bad", ["*", "https://*.example.com", "localhost:5173", "ftp://x", " , "])
+def test_a_wildcard_or_malformed_origin_is_refused(
+    monkeypatch: pytest.MonkeyPatch, bad: str
+) -> None:
+    monkeypatch.setenv("DOCUMENTS_CORS_ORIGINS", bad)
+    with pytest.raises(ValueError, match="DOCUMENTS_CORS_ORIGINS"):
+        cors_origins()

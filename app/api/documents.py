@@ -7,7 +7,7 @@ from app.api.lookup import get_order_or_404
 from app.audit.log import AuditAction, AuditEvent
 from app.auth.models import User
 from app.repositories.documents import Document
-from app.schemas.documents import DocumentRequest, DownloadGrant, UploadGrant
+from app.schemas.documents import DocumentRequest, DocumentResponse, DownloadGrant, UploadGrant
 
 router = APIRouter(prefix="/orders/{order_id}/documents", tags=["documents"])
 
@@ -34,6 +34,24 @@ def request_upload(
     upload = storage.presign_upload(document.s3_key, document.content_type)
     _record(audit, user, document, AuditAction.DOCUMENT_UPLOAD_ISSUED)
     return UploadGrant(document_id=document.id, upload=upload)
+
+
+@router.get("")
+def list_documents(
+    order_id: UUID, orders: OrderRepo, documents: Documents, user: CurrentUser
+) -> list[DocumentResponse]:
+    """The documents of an order, oldest first. Same visibility rule as the order itself.
+
+    A record can exist before its file does (the upload is a separate step), so a download of
+    such a document answers 409 "File not uploaded yet".
+    """
+    get_order_or_404(orders, user, order_id)
+    return [
+        DocumentResponse(
+            id=d.id, filename=d.filename, content_type=d.content_type, created_at=d.created_at
+        )
+        for d in documents.list_for_order(order_id)
+    ]
 
 
 @router.get("/{document_id}/download", response_model=DownloadGrant)

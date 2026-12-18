@@ -1,3 +1,4 @@
+import datetime as dt
 from typing import Literal
 from uuid import UUID
 
@@ -33,3 +34,12 @@ class UploadGrant(BaseModel):
 class DownloadGrant(BaseModel):
     url: str
     expires_in_seconds: int = DOWNLOAD_EXPIRES_SECONDS
+
+
+class DocumentResponse(BaseModel):
+    """One document record. No S3 key and no uploader: the screen needs neither."""
+
+    id: UUID
+    filename: str
+    content_type: str
+    created_at: dt.datetime

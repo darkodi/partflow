@@ -34,6 +34,10 @@ class DocumentRepository(Protocol):
         """Scoped by order: a document id from another order finds nothing."""
         ...
 
+    def list_for_order(self, order_id: uuid.UUID) -> list[Document]:
+        """The documents of one order, oldest first."""
+        ...
+
 
 class InMemoryDocumentRepository:
     def __init__(self) -> None:
@@ -45,6 +49,10 @@ class InMemoryDocumentRepository:
     def get(self, order_id: uuid.UUID, document_id: uuid.UUID) -> Document | None:
         found = self._documents.get(document_id)
         return found if found is not None and found.order_id == order_id else None
+
+    def list_for_order(self, order_id: uuid.UUID) -> list[Document]:
+        mine = [d for d in self._documents.values() if d.order_id == order_id]
+        return sorted(mine, key=lambda d: d.created_at)
 
 
 class PostgresDocumentRepository:
@@ -79,3 +87,21 @@ class PostgresDocumentRepository:
             content_type=row.content_type,
             created_at=row.created_at,
         )
+
+    def list_for_order(self, order_id: uuid.UUID) -> list[Document]:
+        rows = self._session.scalars(
+            select(DocumentRow)
+            .where(DocumentRow.order_id == order_id)
+            .order_by(DocumentRow.created_at, DocumentRow.id)
+        )
+        return [
+            Document(
+                id=r.id,
+                order_id=r.order_id,
+                uploaded_by=r.uploaded_by,
+                filename=r.filename,
+                content_type=r.content_type,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]

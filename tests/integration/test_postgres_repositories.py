@@ -209,3 +209,26 @@ def test_listing_shows_only_the_shipments_of_that_order_with_their_status(
         ("TRK-1", "CONFIRMED"),
         ("TRK-2", "RECEIVED"),
     ]
+
+
+def test_listing_documents_shows_only_that_orders_documents(
+    db_session: Session, supplier_id: int
+) -> None:
+    orders = PostgresOrderRepository(db_session)
+    mine, other = new_order(supplier_id), new_order(supplier_id)
+    orders.add(mine)
+    orders.add(other)
+    uploader = User(email="c@example.com", password_hash="h", role=Role.BUYER)
+    PostgresUserRepository(db_session).add(uploader)
+    docs = PostgresDocumentRepository(db_session)
+    for order, name in ((mine, "a.pdf"), (mine, "b.pdf"), (other, "z.pdf")):
+        docs.add(
+            Document(
+                order_id=order.id,
+                uploaded_by=uploader.id,
+                filename=name,
+                content_type="application/pdf",
+            )
+        )
+    # (inside one test transaction now() is the same instant for every row, so compare as a set)
+    assert {d.filename for d in docs.list_for_order(mine.id)} == {"a.pdf", "b.pdf"}

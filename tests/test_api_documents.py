@@ -184,3 +184,36 @@ def test_a_storage_outage_is_a_503(
         headers=bearer(people["buyer"]),
     )
     assert response.status_code == 503
+
+
+def test_the_documents_of_an_order_are_listed_for_those_who_may_see_it(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer, storage: Mem
+) -> None:
+    order_id = make_order(anon_client, people, bearer)
+    grant = request_upload(anon_client, people, bearer, order_id)
+    for who in ("supplier7", "buyer"):
+        response = anon_client.get(f"/orders/{order_id}/documents", headers=bearer(people[who]))
+        assert response.status_code == 200
+        [doc] = response.json()
+        assert doc["id"] == str(grant["document_id"])
+        assert doc["filename"] == "invoice 1.pdf"
+        assert "s3_key" not in doc and "uploaded_by" not in doc  # the screen needs neither
+
+
+def test_an_order_without_documents_gives_an_empty_list(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer, storage: Mem
+) -> None:
+    order_id = make_order(anon_client, people, bearer)
+    response = anon_client.get(f"/orders/{order_id}/documents", headers=bearer(people["buyer"]))
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_another_suppliers_order_has_no_visible_document_list(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer, storage: Mem
+) -> None:
+    order_id = make_order(anon_client, people, bearer)
+    request_upload(anon_client, people, bearer, order_id)
+    other = anon_client.get(f"/orders/{order_id}/documents", headers=bearer(people["supplier8"]))
+    assert other.status_code == 404
+    assert anon_client.get(f"/orders/{order_id}/documents").status_code == 401

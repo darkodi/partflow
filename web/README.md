@@ -31,7 +31,11 @@ So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:p
    undone and notices still waiting get rejected by the worker). A cancelled order has no buttons.
    The order list reloads so its counts stay right.
 
-Document upload is not built yet.
+6. **Documents** (suppliers upload, anyone who sees the order can download): the browser asks
+   the API for a signed upload form, then sends the file **straight to S3** (the bytes never pass
+   through the API). For that the bucket needs a CORS rule for `http://localhost:5173`: run
+   `python -m app.cli init-bucket` once (safe to repeat; set `DOCUMENTS_CORS_ORIGINS` for another
+   address). Types come from the file extension; the limit is 10 MB, enforced by S3 itself.
 
 ## How sign-in works
 
