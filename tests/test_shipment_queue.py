@@ -13,6 +13,7 @@ from app.queue.shipments import (
     ShipmentNotice,
     create_shipment_queues,
     find_shipment_queue,
+    get_sqs,
     send_notice,
 )
 
@@ -93,3 +94,15 @@ def test_sqs_queue_adapter_sends_and_reports_an_outage() -> None:
     assert ShipmentNotice.model_validate_json(body) == sent
     with pytest.raises(QueueUnavailableError):
         SqsNoticeQueue(sqs, url + "-gone").send(sent)
+
+
+def test_the_worker_client_waits_longer_than_its_long_poll() -> None:
+    # Regression: a 2 s read timeout with a 5 s long poll made every empty poll crash the worker.
+    from app.cli import WORKER_POLL_SECONDS, WORKER_READ_TIMEOUT
+
+    assert WORKER_READ_TIMEOUT > WORKER_POLL_SECONDS
+    # (the boto3 type stubs do not list read_timeout on Config, though it exists at runtime)
+    worker = get_sqs(read_timeout=WORKER_READ_TIMEOUT).meta.config.read_timeout  # type: ignore[attr-defined]
+    api = get_sqs().meta.config.read_timeout  # type: ignore[attr-defined]
+    assert worker == WORKER_READ_TIMEOUT
+    assert api == 2  # the API keeps its strict default

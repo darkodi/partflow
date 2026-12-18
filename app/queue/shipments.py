@@ -44,10 +44,17 @@ def queue_name() -> str:
     return os.environ.get("SHIPMENT_QUEUE", DEFAULT_QUEUE_NAME)
 
 
-def get_sqs() -> "SQSClient":
-    """An SQS connection configured only by environment variables (like get_dynamodb)."""
+def get_sqs(read_timeout: int = 2) -> "SQSClient":
+    """An SQS connection configured only by environment variables (like get_dynamodb).
+
+    The API wants short timeouts: a request must not hang on a slow queue. A worker that
+    long-polls is the exception: it asks SQS to WAIT for a message, so its read timeout must be
+    longer than that wait, or every empty poll would look like a failure.
+    """
     config = Config(
-        connect_timeout=2, read_timeout=2, retries={"max_attempts": 2, "mode": "standard"}
+        connect_timeout=2,
+        read_timeout=read_timeout,
+        retries={"max_attempts": 2, "mode": "standard"},
     )
     return boto3.client("sqs", config=config)
 

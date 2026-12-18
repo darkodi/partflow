@@ -27,6 +27,10 @@ from app.storage.documents import bucket_name, create_documents_bucket, get_s3
 from app.worker.local import poll_once
 
 MIN_PASSWORD_LENGTH = 12
+# The worker long-polls: SQS holds the request open up to this long waiting for a message.
+WORKER_POLL_SECONDS = 5
+# The client must wait longer than the poll, or an empty queue looks like a timeout error.
+WORKER_READ_TIMEOUT = WORKER_POLL_SECONDS + 10
 
 
 def create_user(args: argparse.Namespace) -> int:
@@ -135,12 +139,12 @@ def run_worker(args: argparse.Namespace) -> int:
         )
         return 1
     configure_logging()
-    sqs = get_sqs()
+    sqs = get_sqs(read_timeout=WORKER_READ_TIMEOUT)
     url = create_shipment_queues(sqs, queue_name())
     print(f"Worker listening on {queue_name()!r} (Ctrl+C to stop)")
     try:
         while True:
-            handled = poll_once(sqs, url, wait_seconds=0 if args.once else 5)
+            handled = poll_once(sqs, url, wait_seconds=0 if args.once else WORKER_POLL_SECONDS)
             if args.once:
                 print(f"Handled {handled} message(s)")
                 return 0
