@@ -22,7 +22,11 @@ So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:p
 3. **Order detail**: lines, shipments with status (RECEIVED, CONFIRMED, REJECTED), and the audit
    history (buyers and admins only; suppliers get a note instead).
 
-It is read-only for now. Confirming orders and the supplier forms come next.
+4. **Send a shipment notice** (suppliers only, and only on a CONFIRMED order): type a tracking
+   number. The API answers 202 ("accepted"), and the worker confirms or rejects it a moment
+   later, so press Refresh to see the new status. Sending the same notice twice is safe.
+
+Everything else is read-only for now. Document upload and confirm/cancel buttons are not built.
 
 ## How sign-in works
 

@@ -96,4 +96,4 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 6: testing with real services (testcontainers, end to end), CI
 - [x] 7: AWS (SQS, DLQ, worker, S3 presigned URLs, CDK app: synth only, not deployed)
 - [ ] 8: Docker and Kubernetes (local `kind`)
-- [ ] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard; 9.4 supplier form to come)
+- [ ] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard, 9.4 shipment notice form; document upload to come)

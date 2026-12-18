@@ -53,7 +53,12 @@ export default function App() {
         <>
           <OrderList selectedId={selectedId} onSelect={setSelectedId} />
           {selectedId && (
-            <OrderDetail key={selectedId} id={selectedId} canSeeAudit={me.role !== "supplier"} />
+            <OrderDetail
+              key={selectedId}
+              id={selectedId}
+              canSeeAudit={me.role !== "supplier"}
+              canSendNotice={me.role === "supplier"}
+            />
           )}
         </>
       )}

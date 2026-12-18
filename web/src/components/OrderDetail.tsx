@@ -3,10 +3,11 @@ import { api } from "../api/client";
 import { shortId } from "../format";
 import { load, useLoad } from "../load";
 import { Async } from "./Async";
+import { NoticeForm } from "./NoticeForm";
 import { StatusBadge } from "./StatusBadge";
 
 // Rendered with key={id} by the parent, so picking another order starts it fresh.
-export function OrderDetail(props: { id: string; canSeeAudit: boolean }) {
+export function OrderDetail(props: { id: string; canSeeAudit: boolean; canSendNotice: boolean }) {
   const { id } = props;
   const fetchOrder = useCallback(
     () => load(api.GET("/orders/{order_id}", { params: { path: { order_id: id } } })),
@@ -68,6 +69,10 @@ export function OrderDetail(props: { id: string; canSeeAudit: boolean }) {
           )
         }
       </Async>
+      {/* Only a supplier, and only for a CONFIRMED order: the API enforces the same rules. */}
+      {props.canSendNotice && order.state === "ready" && order.data.status === "CONFIRMED" && (
+        <NoticeForm orderId={id} onSent={reloadShipments} />
+      )}
 
       <h3>History</h3>
       {props.canSeeAudit ? (
