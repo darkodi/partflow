@@ -124,3 +124,36 @@ def test_a_queue_outage_is_a_503_and_a_retry_works(
     retry = anon_client.post(f"/orders/{order_id}/shipments", json=NOTICE, headers=headers)
     assert retry.status_code == 202
     assert len(notice_queue.sent) == 1
+
+
+def test_a_buyer_sees_the_shipments_of_their_order(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer
+) -> None:
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
+    anon_client.post(
+        f"/orders/{order_id}/shipments", json=NOTICE, headers=bearer(people["supplier7"])
+    )
+    response = anon_client.get(f"/orders/{order_id}/shipments", headers=bearer(people["buyer"]))
+    assert response.status_code == 200
+    [shipment] = response.json()
+    assert shipment["tracking_no"] == "TRK-1"
+    assert shipment["status"] == "RECEIVED"
+    assert "raw_notice" not in shipment  # the original notice stays inside
+
+
+def test_an_order_with_no_shipments_gives_an_empty_list(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer
+) -> None:
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
+    response = anon_client.get(f"/orders/{order_id}/shipments", headers=bearer(people["buyer"]))
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_shipments_of_someone_elses_order_look_missing(
+    anon_client: TestClient, people: dict[str, User], bearer: Bearer
+) -> None:
+    order_id = make_order(anon_client, people, bearer, confirmed=True)
+    other = anon_client.get(f"/orders/{order_id}/shipments", headers=bearer(people["supplier8"]))
+    assert other.status_code == 404
+    assert anon_client.get(f"/orders/{order_id}/shipments").status_code == 401

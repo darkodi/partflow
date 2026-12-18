@@ -1,6 +1,8 @@
 """Recording shipment notices, safely, even when the same notice arrives twice."""
 
+import datetime as dt
 import uuid
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from sqlalchemy import select, update
@@ -16,6 +18,15 @@ class ShipmentNotFoundError(Exception):
 
 class TrackingNumberConflictError(Exception):
     """The tracking number is already used by a shipment of a DIFFERENT order."""
+
+
+@dataclass(frozen=True)
+class ShipmentSummary:
+    """What we show about a shipment. The raw notice stays inside: callers don't need it."""
+
+    tracking_no: str
+    status: str
+    created_at: dt.datetime
 
 
 def record_shipment(
@@ -63,17 +74,23 @@ class ShipmentStore(Protocol):
         """
         ...
 
+    def list_for_order(self, order_id: uuid.UUID) -> list[ShipmentSummary]:
+        """The shipments of one order, oldest first."""
+        ...
+
 
 class InMemoryShipmentStore:
     def __init__(self) -> None:
         self._order_by_tracking: dict[str, uuid.UUID] = {}
         self.status_by_tracking: dict[str, str] = {}
+        self._created_at: dict[str, dt.datetime] = {}
 
     def record(self, order_id: uuid.UUID, tracking_no: str, raw_notice: dict[str, Any]) -> bool:
         existing = self._order_by_tracking.get(tracking_no)
         if existing is None:
             self._order_by_tracking[tracking_no] = order_id
             self.status_by_tracking[tracking_no] = "RECEIVED"
+            self._created_at[tracking_no] = dt.datetime.now(dt.UTC)
             return True
         if existing != order_id:
             raise TrackingNumberConflictError
@@ -86,6 +103,13 @@ class InMemoryShipmentStore:
             return False
         self.status_by_tracking[tracking_no] = new_status
         return True
+
+    def list_for_order(self, order_id: uuid.UUID) -> list[ShipmentSummary]:
+        return [
+            ShipmentSummary(tracking_no, self.status_by_tracking[tracking_no], created)
+            for tracking_no, created in self._created_at.items()
+            if self._order_by_tracking[tracking_no] == order_id
+        ]
 
 
 class PostgresShipmentStore:
@@ -121,3 +145,11 @@ class PostgresShipmentStore:
             return False
         self._session.commit()
         return True
+
+    def list_for_order(self, order_id: uuid.UUID) -> list[ShipmentSummary]:
+        rows = self._session.execute(
+            select(ShipmentRow.tracking_no, ShipmentRow.status, ShipmentRow.created_at)
+            .where(ShipmentRow.order_id == order_id)
+            .order_by(ShipmentRow.created_at, ShipmentRow.tracking_no)
+        )
+        return [ShipmentSummary(r.tracking_no, r.status, r.created_at) for r in rows]

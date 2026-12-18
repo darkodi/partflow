@@ -190,3 +190,22 @@ def test_a_document_for_a_missing_order_is_refused_by_the_database(db_session: S
     )
     with pytest.raises(IntegrityError):
         PostgresDocumentRepository(db_session).add(doc)
+
+
+def test_listing_shows_only_the_shipments_of_that_order_with_their_status(
+    db_session: Session, supplier_id: int
+) -> None:
+    orders = PostgresOrderRepository(db_session)
+    mine, other = new_order(supplier_id), new_order(supplier_id)
+    orders.add(mine)
+    orders.add(other)
+    store = PostgresShipmentStore(db_session)
+    store.record(mine.id, "TRK-1", {})
+    store.record(mine.id, "TRK-2", {})
+    store.record(other.id, "TRK-9", {})
+    store.settle(mine.id, "TRK-1", "CONFIRMED")
+    listed = store.list_for_order(mine.id)
+    assert [(s.tracking_no, s.status) for s in listed] == [
+        ("TRK-1", "CONFIRMED"),
+        ("TRK-2", "RECEIVED"),
+    ]

@@ -1,3 +1,4 @@
+import datetime as dt
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,3 +18,11 @@ class ShipmentAccepted(BaseModel):
     order_id: UUID
     tracking_no: str
     status: str = "RECEIVED"
+
+
+class ShipmentResponse(BaseModel):
+    """One shipment of an order, as shown to someone allowed to see that order."""
+
+    tracking_no: str
+    status: str
+    created_at: dt.datetime

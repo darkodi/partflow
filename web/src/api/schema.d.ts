@@ -182,7 +182,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Shipments
+         * @description The shipments of an order, oldest first. Same visibility rule as the order itself:
+         *     whoever may see the order may see its shipments; anyone else gets the same 404.
+         */
+        get: operations["list_shipments_orders__order_id__shipments_get"];
         put?: never;
         /**
          * Send Shipment Notice
@@ -416,6 +421,21 @@ export interface components {
         ShipmentNoticeRequest: {
             /** Tracking No */
             tracking_no: string;
+        };
+        /**
+         * ShipmentResponse
+         * @description One shipment of an order, as shown to someone allowed to see that order.
+         */
+        ShipmentResponse: {
+            /** Tracking No */
+            tracking_no: string;
+            /** Status */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -757,6 +777,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_shipments_orders__order_id__shipments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentResponse"][];
                 };
             };
             /** @description Validation Error */

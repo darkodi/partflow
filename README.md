@@ -48,6 +48,7 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 | GET | `/orders/{id}/audit` | buyer, admin | history of one order, oldest first |
 | GET | `/audit?actor_id=` | admin | everything one user did, newest first |
 | POST | `/orders/{id}/shipments` | supplier (own orders) | announce a shipment: saved as RECEIVED, queued, `202` |
+| GET | `/orders/{id}/shipments` | anyone who may see the order | its shipments with status (RECEIVED, CONFIRMED, REJECTED) |
 | POST | `/orders/{id}/documents` | supplier (own orders) | get a 5-minute signed form to upload a file straight to S3 |
 | GET | `/orders/{id}/documents/{doc}/download` | any user who can see the order | get a 60-second signed download link |
 

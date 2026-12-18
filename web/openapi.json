@@ -536,6 +536,57 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "shipments"
+        ],
+        "summary": "List Shipments",
+        "description": "The shipments of an order, oldest first. Same visibility rule as the order itself:\nwhoever may see the order may see its shipments; anyone else gets the same 404.",
+        "operationId": "list_shipments_orders__order_id__shipments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipmentResponse"
+                  },
+                  "title": "Response List Shipments Orders  Order Id  Shipments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/orders/{order_id}/documents": {
@@ -1031,6 +1082,31 @@
         ],
         "title": "ShipmentNoticeRequest",
         "description": "What a supplier sends. The order id is in the URL, so it can't disagree with the body."
+      },
+      "ShipmentResponse": {
+        "properties": {
+          "tracking_no": {
+            "type": "string",
+            "title": "Tracking No"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tracking_no",
+          "status",
+          "created_at"
+        ],
+        "title": "ShipmentResponse",
+        "description": "One shipment of an order, as shown to someone allowed to see that order."
       },
       "TokenResponse": {
         "properties": {
