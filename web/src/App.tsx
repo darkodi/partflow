@@ -11,6 +11,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [listVersion, setListVersion] = useState(0); // bump = the orders list reloads
 
   // When the API says "your token is no longer valid", go back to the sign-in screen.
   useEffect(() => {
@@ -51,13 +52,15 @@ export default function App() {
         </>
       ) : (
         <>
-          <OrderList selectedId={selectedId} onSelect={setSelectedId} />
+          <OrderList selectedId={selectedId} onSelect={setSelectedId} version={listVersion} />
           {selectedId && (
             <OrderDetail
               key={selectedId}
               id={selectedId}
               canSeeAudit={me.role !== "supplier"}
               canSendNotice={me.role === "supplier"}
+              canManage={me.role !== "supplier"}
+              onOrderChanged={() => setListVersion((v) => v + 1)}
             />
           )}
         </>

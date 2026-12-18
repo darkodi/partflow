@@ -15,10 +15,14 @@ function Counts(props: { orders: Order[] }) {
   );
 }
 
-export function OrderList(props: { selectedId: string | null; onSelect: (id: string) => void }) {
+export function OrderList(props: {
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  version: number; // bump it to make the list reload (after an order changed)
+}) {
   // The API returns only what this user may see (a supplier gets just their own orders).
   const fetchOrders = useCallback(() => load(api.GET("/orders")), []);
-  const [orders, reload] = useLoad(fetchOrders);
+  const [orders, reload] = useLoad(fetchOrders, props.version);
 
   return (
     <section className="card">

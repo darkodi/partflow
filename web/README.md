@@ -26,7 +26,12 @@ So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:p
    number. The API answers 202 ("accepted"), and the worker confirms or rejects it a moment
    later, so press Refresh to see the new status. Sending the same notice twice is safe.
 
-Everything else is read-only for now. Document upload and confirm/cancel buttons are not built.
+5. **Confirm or cancel an order** (buyers and admins): a DRAFT can be confirmed or cancelled, a
+   CONFIRMED order can only be cancelled (it asks "are you sure?" first, because it cannot be
+   undone and notices still waiting get rejected by the worker). A cancelled order has no buttons.
+   The order list reloads so its counts stay right.
+
+Document upload is not built yet.
 
 ## How sign-in works
 

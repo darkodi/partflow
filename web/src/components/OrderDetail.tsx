@@ -4,10 +4,17 @@ import { shortId } from "../format";
 import { load, useLoad } from "../load";
 import { Async } from "./Async";
 import { NoticeForm } from "./NoticeForm";
+import { OrderActions } from "./OrderActions";
 import { StatusBadge } from "./StatusBadge";
 
 // Rendered with key={id} by the parent, so picking another order starts it fresh.
-export function OrderDetail(props: { id: string; canSeeAudit: boolean; canSendNotice: boolean }) {
+export function OrderDetail(props: {
+  id: string;
+  canSeeAudit: boolean;
+  canSendNotice: boolean;
+  canManage: boolean;
+  onOrderChanged: () => void; // tells the list to reload too: its counts may have changed
+}) {
   const { id } = props;
   const fetchOrder = useCallback(
     () => load(api.GET("/orders/{order_id}", { params: { path: { order_id: id } } })),
@@ -31,6 +38,11 @@ export function OrderDetail(props: { id: string; canSeeAudit: boolean; canSendNo
     if (props.canSeeAudit) reloadAudit();
   };
 
+  const changed = () => {
+    refresh();
+    props.onOrderChanged();
+  };
+
   return (
     <section className="card">
       <h2>Order {shortId(id)}</h2>
@@ -40,6 +52,7 @@ export function OrderDetail(props: { id: string; canSeeAudit: boolean; canSendNo
             <p>
               <StatusBadge status={o.status} /> <span className="muted">supplier {o.supplier_id}</span>
             </p>
+            {props.canManage && <OrderActions orderId={id} status={o.status} onDone={changed} />}
             <table>
               <thead><tr><th>Part</th><th>Quantity</th></tr></thead>
               <tbody>

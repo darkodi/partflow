@@ -25,7 +25,12 @@ export async function load<T>(request: Promise<Answer<T>>): Promise<Loaded<T>> {
 
 // Runs `fetcher` when the component appears (and again when `fetcher` changes or you call reload).
 // Callers wrap `fetcher` in useCallback so it only changes when its inputs do.
-export function useLoad<T>(fetcher: () => Promise<Loaded<T>>): [Loaded<T>, () => void] {
+// `refreshKey`: change it to fetch again quietly (the old data stays on screen until the new
+// arrives). `reload()` is the louder version: it shows "loading…" first.
+export function useLoad<T>(
+  fetcher: () => Promise<Loaded<T>>,
+  refreshKey = 0,
+): [Loaded<T>, () => void] {
   const [result, setResult] = useState<Loaded<T>>({ state: "loading" });
   const [attempt, setAttempt] = useState(0); // bump it to ask again
 
@@ -37,7 +42,7 @@ export function useLoad<T>(fetcher: () => Promise<Loaded<T>>): [Loaded<T>, () =>
     return () => {
       cancelled = true;
     };
-  }, [fetcher, attempt]);
+  }, [fetcher, attempt, refreshKey]);
 
   const reload = () => {
     setResult({ state: "loading" });
