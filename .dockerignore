@@ -1,0 +1,25 @@
+# Keep the build small AND keep secrets out of the image. Everything is excluded by default;
+# the Dockerfile copies only what it names, but this also stops the build context (what is sent
+# to Docker) from carrying secrets or gigabytes of node_modules.
+.git
+.env
+.env.*
+!.env.example
+.venv
+**/__pycache__
+**/*.pyc
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.coverage
+htmlcov
+web
+infra
+tests
+docs
+scripts
+*.md
+HANDOFF.md
+PLAN.md
+cdk.out
+docker-compose.yml

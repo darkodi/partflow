@@ -24,6 +24,22 @@ uv run --env-file .env python -m app.cli create-user --email buyer@example.com -
 uv run --env-file .env uvicorn app.main:app --reload    # API docs at http://127.0.0.1:8000/docs
 ```
 
+### As a container
+
+One image runs everything; only the command differs (see the comments in `Dockerfile`):
+
+```bash
+docker build -t partflow:dev .
+docker run --rm --network host --env-file .env partflow:dev                              # the API
+docker run --rm --network host --env-file .env partflow:dev python -m app.cli run-worker # the worker
+docker run --rm --network host --env-file .env partflow:dev alembic upgrade head         # migrations
+```
+
+`--network host` lets the container reach the Compose services on `localhost` (Linux). The image
+is two-stage, pinned by digest, runs as a non-root user, has no dev tools, and carries no `.env`
+(`.dockerignore`): settings arrive as environment variables when it runs. The OS packages are
+updated at build time; a Trivy scan reported 0 fixable HIGH/CRITICAL findings.
+
 Checks (the same ones CI runs): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
 `uv run pytest --cov`. The integration tests start a throwaway PostgreSQL with testcontainers, so
 Docker must be running (it is not your Compose database). No Docker? Skip them with
