@@ -1,0 +1,6 @@
+# A namespace is a named folder inside the cluster. Everything of ours lives in "partflow",
+# so it is easy to see (kubectl -n partflow get all) and to delete in one command.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: partflow

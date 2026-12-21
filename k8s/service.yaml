@@ -1,0 +1,20 @@
+# One stable address in front of the pods. Kubernetes keeps its list of members up to date:
+# only pods that pass their readiness probe receive requests.
+# NodePort 30080 is published by the kind config as http://127.0.0.1:8081 on this machine.
+# (On AWS this would be a ClusterIP behind an Ingress/ALB; see the notes in README.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: partflow-api
+  namespace: partflow
+  labels:
+    app.kubernetes.io/name: partflow-api
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: partflow-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080

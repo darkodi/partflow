@@ -53,6 +53,29 @@ kind delete cluster --name partflow                  # remove it again
 
 The cluster publishes one port, `127.0.0.1:8081`, to your machine only.
 
+Deploy the API (2 pods behind a Service; Postgres, Redis and LocalStack stay in Compose):
+
+```bash
+docker build -t partflow:dev . && kind load docker-image partflow:dev --name partflow
+docker network connect partflow_default partflow-control-plane   # lets pods reach the Compose services
+kubectl --context kind-partflow apply -f k8s/namespace.yaml -f k8s/configmap.yaml
+uv run --env-file .env python k8s/make_secret.py | kubectl --context kind-partflow apply -f -
+kubectl --context kind-partflow apply -f k8s/deployment.yaml -f k8s/service.yaml -f k8s/networkpolicy.yaml
+curl http://127.0.0.1:8081/health
+```
+
+After a new image: `kubectl -n partflow rollout restart deployment/partflow-api`. The Secret is
+built from your `.env` through a pipe (never a file, never in git). `docker compose down` removes
+the Compose network, so repeat the `docker network connect` after the next `up`.
+
+Good to know:
+- The pods run as a non-root user with a read-only filesystem, no Kubernetes credentials and a
+  NetworkPolicy (only DNS and the three backend ports go out). Checkov: 87 checks pass; the 3 left
+  are accepted on purpose (no registry yet, so no image digest or `Always` pull; settings arrive
+  as environment variables, not files).
+- Document upload from a browser does not work against the in-cluster API: its upload links name
+  `localstack:4566`, which only Docker can resolve. Use the API on port 8000 for that.
+
 Checks (the same ones CI runs): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
 `uv run pytest --cov`. The integration tests start a throwaway PostgreSQL with testcontainers, so
 Docker must be running (it is not your Compose database). No Docker? Skip them with

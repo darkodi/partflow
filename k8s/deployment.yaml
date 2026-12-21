@@ -1,0 +1,85 @@
+# "Keep 2 copies (pods) of the API running." If one dies Kubernetes starts another. A new image
+# version is rolled out one pod at a time, never taking a healthy pod away before its
+# replacement is ready (maxUnavailable: 0).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: partflow-api
+  namespace: partflow
+  labels:
+    app.kubernetes.io/name: partflow-api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: partflow-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: partflow-api
+    spec:
+      # The API never talks to Kubernetes itself, so it gets no Kubernetes credentials. If someone
+      # broke into a pod, there would be nothing in it to use against the cluster.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: partflow:dev
+          imagePullPolicy: IfNotPresent # kind load docker-image put it in the node; no registry yet
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: partflow-config
+            - secretRef:
+                name: partflow-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # the app writes no files; an attacker could not either
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            # requests = what the scheduler reserves; limits = the ceiling. Above the memory
+            # limit the pod is killed (OOMKilled) rather than starving its neighbours.
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          # Liveness: "are you stuck?" Failing = Kubernetes restarts the container.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Readiness: "can you take traffic?" Failing = no requests are sent, no restart.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

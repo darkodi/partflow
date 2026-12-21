@@ -1,0 +1,36 @@
+# By default every pod can talk to every other pod and to the whole internet. This narrows the
+# API pods to what they actually need, so a hijacked pod cannot call out to anywhere it likes.
+#
+#   in : anyone may reach the API port (8000)
+#   out: DNS (to find "postgres" etc.) and the three backends by port: Postgres 5432,
+#        Redis 6379, LocalStack/AWS 4566. Nothing else (no 443 to the internet, no other pods).
+#
+# Enforced by the cluster's network plugin. On AWS the backends become RDS/ElastiCache/real
+# AWS endpoints, and these rules would name their addresses instead of only their ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: partflow-api
+  namespace: partflow
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: partflow-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: 8000
+          protocol: TCP
+  egress:
+    - ports: # DNS
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - ports: # Postgres, Redis, LocalStack
+        - port: 5432
+          protocol: TCP
+        - port: 6379
+          protocol: TCP
+        - port: 4566
+          protocol: TCP
