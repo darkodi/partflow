@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health",
-        "description": "Liveness check: Kubernetes and load balancers call this to see if we are up.",
+        "description": "Liveness check: \"is the process alive?\". Deliberately shallow.\n\nIf this checked the database and the database went down, Kubernetes would restart\nevery healthy pod for nothing. So it never touches anything else.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -20,6 +20,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Ready",
+        "description": "Readiness check: \"can this pod do its job right now?\".\n\nKubernetes stops sending traffic to a pod that answers 503 (it is not restarted).\nWith the Postgres backend this runs `SELECT 1`; the error is logged, never returned.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
                 }
               }
             }
@@ -1111,6 +1143,19 @@
           "fields"
         ],
         "title": "PresignedUpload"
+      },
+      "ReadyResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ReadyResponse"
       },
       "Role": {
         "type": "string",

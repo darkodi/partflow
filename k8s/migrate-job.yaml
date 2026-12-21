@@ -1,0 +1,59 @@
+# A Job runs a pod once, to completion, then stops. This one applies the database migrations
+# (`alembic upgrade head`) using the same image as the API, so schema and code always match.
+#
+# Run it BEFORE rolling out a new API version. A Job's spec cannot be edited after creation, so
+# delete the old one first (see the README):
+#   kubectl --context kind-partflow -n partflow delete job partflow-migrate --ignore-not-found
+#   kubectl --context kind-partflow apply -f k8s/migrate-job.yaml
+#   kubectl --context kind-partflow -n partflow wait --for=condition=complete job/partflow-migrate
+#
+# It only needs the database, so it gets the Secret (DATABASE_URL) and nothing else. It is not
+# covered by the API's NetworkPolicy (that selects only the API pods); on AWS it would get its
+# own policy or security group allowing just the database.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: partflow-migrate
+  namespace: partflow
+  labels:
+    app.kubernetes.io/name: partflow-migrate
+spec:
+  backoffLimit: 2              # retry a failed run twice, then give up (and show it as Failed)
+  activeDeadlineSeconds: 120   # never hang forever
+  ttlSecondsAfterFinished: 600 # clean the finished pod up after 10 minutes
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: partflow-migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: partflow:dev
+          imagePullPolicy: IfNotPresent
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: partflow-secrets
+                  key: DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi

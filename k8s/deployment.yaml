@@ -68,14 +68,23 @@ spec:
             timeoutSeconds: 2
             failureThreshold: 3
           # Readiness: "can you take traffic?" Failing = no requests are sent, no restart.
+          # /ready also checks the database; liveness above stays shallow on purpose, so a
+          # database outage pauses traffic instead of restarting every healthy pod.
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             initialDelaySeconds: 3
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 2
+          # On shutdown, Kubernetes removes the pod from the Service and signals the container
+          # at about the same time. Without this pause the server can start closing while a few
+          # requests are still on their way to it. Sleeping 5 s first lets the routing catch up.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           volumeMounts:
             - name: tmp
               mountPath: /tmp

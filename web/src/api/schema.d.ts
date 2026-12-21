@@ -13,9 +13,35 @@ export interface paths {
         };
         /**
          * Health
-         * @description Liveness check: Kubernetes and load balancers call this to see if we are up.
+         * @description Liveness check: "is the process alive?". Deliberately shallow.
+         *
+         *     If this checked the database and the database went down, Kubernetes would restart
+         *     every healthy pod for nothing. So it never touches anything else.
          */
         get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready
+         * @description Readiness check: "can this pod do its job right now?".
+         *
+         *     Kubernetes stops sending traffic to a pod that answers 503 (it is not restarted).
+         *     With the Postgres backend this runs `SELECT 1`; the error is logged, never returned.
+         */
+        get: operations["ready_ready_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -418,6 +444,11 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** ReadyResponse */
+        ReadyResponse: {
+            /** Status */
+            status: string;
+        };
         /**
          * Role
          * @enum {string}
@@ -537,6 +568,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    ready_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
         };

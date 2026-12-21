@@ -64,7 +64,16 @@ kubectl --context kind-partflow apply -f k8s/deployment.yaml -f k8s/service.yaml
 curl http://127.0.0.1:8081/health
 ```
 
-After a new image: `kubectl -n partflow rollout restart deployment/partflow-api`. The Secret is
+New version (migrate first, then roll out; a Job cannot be edited, so delete the old one):
+
+```bash
+kubectl --context kind-partflow -n partflow delete job partflow-migrate --ignore-not-found
+kubectl --context kind-partflow apply -f k8s/migrate-job.yaml
+kubectl --context kind-partflow -n partflow wait --for=condition=complete job/partflow-migrate
+kubectl --context kind-partflow -n partflow rollout restart deployment/partflow-api
+```
+
+If a rollout goes wrong: `kubectl -n partflow rollout undo deployment/partflow-api`. The Secret is
 built from your `.env` through a pipe (never a file, never in git). `docker compose down` removes
 the Compose network, so repeat the `docker network connect` after the next `up`.
 
@@ -73,6 +82,10 @@ Good to know:
   NetworkPolicy (only DNS and the three backend ports go out). Checkov: 87 checks pass; the 3 left
   are accepted on purpose (no registry yet, so no image digest or `Always` pull; settings arrive
   as environment variables, not files).
+- Two health checks: `/health` (liveness, shallow: restart me if I am dead) and `/ready`
+  (readiness: can I reach the database? If not, no traffic, no restart). A broken version never
+  gets traffic: its pod stays `0/1` while the old pods keep serving. A short `preStop` pause lets
+  routing catch up before a pod shuts down.
 - Document upload from a browser does not work against the in-cluster API: its upload links name
   `localstack:4566`, which only Docker can resolve. Use the API on port 8000 for that.
 
@@ -89,7 +102,8 @@ no public sign-up on purpose. A `supplier` user must be linked to a company:
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/health` | anyone | liveness check |
+| GET | `/health` | anyone | liveness check (shallow) |
+| GET | `/ready` | anyone | readiness check (database reachable; 503 if not) |
 | POST | `/auth/login` | anyone | email + password in, short-lived JWT out (401 if wrong) |
 | GET | `/auth/me` | any user | who am I (`Authorization: Bearer <token>`) |
 | POST | `/orders` | buyer, admin | create a purchase order (201) |
