@@ -58,7 +58,7 @@
 <body>
 <main>
   <h1>Kubernetes concepts, mapped to PartFlow</h1>
-  <p class="lead">From a text recipe to a running cluster. Everything drawn in green exists in PartFlow today and was run on a local cluster (Modules 8.1 to 8.3).</p>
+  <p class="lead">From a text recipe to a running cluster. Green = exists in PartFlow today and was run on a local cluster (Modules 8.1 to 8.3). Dashed (figure 4) = how it would look on AWS: not built, because it costs money.</p>
 
   <h2>1. From recipe to running copy</h2>
   <figure>
@@ -237,6 +237,85 @@
     <figcaption>You never write "restart it if it crashes". That behaviour falls out of this loop: wanted 2, found 1, so start one. This is what "declarative" means, and it is the sentence to say in an interview.</figcaption>
   </figure>
 
+  <h2>4. Reaching it from the internet on AWS (not built)</h2>
+  <p class="lead" style="margin-bottom:0">Locally we reach the Service through a NodePort. On AWS, strangers on the internet need a proper front door. This is the usual shape, and where <strong>Ingress</strong> fits.</p>
+  <figure>
+    <svg viewBox="0 0 900 420" role="img" aria-label="Users on the internet reach an AWS load balancer, which sends each request by host name or path to one of three Kubernetes Services. An Ingress holds the routing rules and an Ingress controller program reads them and configures the load balancer.">
+      <defs>
+        <marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+        </marker>
+      </defs>
+
+      <rect class="box" x="10" y="232" width="120" height="56" rx="10"/>
+      <text class="big" x="70" y="256" text-anchor="middle">Users</text>
+      <text class="s" x="70" y="274" text-anchor="middle">on the internet</text>
+      <line class="ln" x1="130" y1="260" x2="228" y2="260" marker-end="url(#arrow4)"/>
+      <text class="h" x="179" y="252" text-anchor="middle">HTTPS</text>
+
+      <rect class="todo" x="230" y="160" width="170" height="200" rx="10"/>
+      <text class="big" x="315" y="206" text-anchor="middle">AWS load balancer</text>
+      <text class="s" x="315" y="226" text-anchor="middle">(an ALB) the public door</text>
+      <text class="s" x="315" y="250" text-anchor="middle">public address</text>
+      <text class="s" x="315" y="266" text-anchor="middle">HTTPS certificate</text>
+      <text class="s" x="315" y="282" text-anchor="middle">picks a Service by</text>
+      <text class="s" x="315" y="298" text-anchor="middle">host name or path</text>
+      <text class="s" x="315" y="330" text-anchor="middle">billed per hour</text>
+
+      <rect class="todo" x="420" y="20" width="470" height="390" rx="14"/>
+      <text class="big" x="436" y="42">Kubernetes cluster (on AWS: EKS)</text>
+
+      <rect class="todo" x="440" y="62" width="200" height="82" rx="10"/>
+      <text class="big" x="540" y="86" text-anchor="middle">Ingress controller</text>
+      <text class="s" x="540" y="106" text-anchor="middle">a program in the cluster:</text>
+      <text class="s" x="540" y="122" text-anchor="middle">reads the rules, sets up the ALB</text>
+      <polyline class="ln-d" points="440,103 315,103 315,158" marker-end="url(#arrow4)"/>
+      <text class="h" x="330" y="96">configures</text>
+
+      <rect class="todo" x="670" y="62" width="200" height="82" rx="10"/>
+      <text class="big" x="770" y="86" text-anchor="middle">Ingress</text>
+      <text class="s" x="770" y="104" text-anchor="middle">api.partflow.com → API</text>
+      <text class="s" x="770" y="120" text-anchor="middle">app.partflow.com → web</text>
+      <text class="s" x="770" y="136" text-anchor="middle">/admin → admin</text>
+      <line class="ln-d" x1="670" y1="103" x2="642" y2="103" marker-end="url(#arrow4)"/>
+
+      <rect class="todo" x="690" y="178" width="180" height="56" rx="10"/>
+      <text class="h" x="780" y="202" text-anchor="middle">Service: partflow-api</text>
+      <text class="s" x="780" y="220" text-anchor="middle">→ the API pods</text>
+      <line class="ln" x1="400" y1="206" x2="688" y2="206" marker-end="url(#arrow4)"/>
+      <text class="h" x="544" y="198" text-anchor="middle">host: api.partflow.com</text>
+
+      <rect class="todo" x="690" y="258" width="180" height="56" rx="10"/>
+      <text class="h" x="780" y="282" text-anchor="middle">Service: web</text>
+      <text class="s" x="780" y="300" text-anchor="middle">→ the web pods</text>
+      <line class="ln" x1="400" y1="286" x2="688" y2="286" marker-end="url(#arrow4)"/>
+      <text class="h" x="544" y="278" text-anchor="middle">host: app.partflow.com</text>
+
+      <rect class="todo" x="690" y="338" width="180" height="56" rx="10"/>
+      <text class="h" x="780" y="362" text-anchor="middle">Service: admin</text>
+      <text class="s" x="780" y="380" text-anchor="middle">→ the admin pods</text>
+      <line class="ln" x1="400" y1="366" x2="688" y2="366" marker-end="url(#arrow4)"/>
+      <text class="h" x="544" y="358" text-anchor="middle">path: /admin</text>
+    </svg>
+    <figcaption>Solid arrows are the traffic: one load balancer, many Services behind it. Dashed arrows are the setup: the <strong>Ingress</strong> is only a list of rules written in YAML, and the <strong>Ingress controller</strong> turns that list into real settings on the load balancer. Without a controller, an Ingress does nothing.</figcaption>
+  </figure>
+
+  <h2>What is an Ingress?</h2>
+  <p>An <strong>Ingress</strong> is a Kubernetes object that says <em>"requests for this address go to that Service."</em> It is just a list of rules, like a signpost in a lobby. It does not move any traffic by itself. A separate program, the <strong>Ingress controller</strong>, reads the rules and configures a real load balancer to follow them. On AWS the controller creates an ALB; on your own servers it is often nginx.</p>
+  <p>Why not a Service of type <code>LoadBalancer</code> for each app? Every one of those creates its <em>own</em> cloud load balancer and its own monthly bill. One Ingress lets many Services share one load balancer.</p>
+
+  <h2>What "route by address" means</h2>
+  <table>
+    <thead><tr><th>Kind</th><th>The part of the URL it looks at</th><th>Example</th><th>Goes to</th></tr></thead>
+    <tbody>
+      <tr><td><strong>By host</strong></td><td>the website name, before the first <code>/</code></td><td><code>https://api.partflow.com/orders</code></td><td>the API Service</td></tr>
+      <tr><td></td><td></td><td><code>https://app.partflow.com/</code></td><td>the web Service</td></tr>
+      <tr><td><strong>By path</strong></td><td>what comes after the host</td><td><code>https://partflow.com/api/orders</code></td><td>the API Service</td></tr>
+      <tr><td></td><td></td><td><code>https://partflow.com/admin/users</code></td><td>the admin Service</td></tr>
+    </tbody>
+  </table>
+  <p>Both reach the same load balancer. It reads the request's host name and path, checks them against the rules, and picks the Service. Think of a hotel switchboard: the number you dial (the host) or the extension you ask for (the path) decides which room rings.</p>
+
   <h2>Glossary, with where PartFlow stands</h2>
   <table>
     <thead><tr><th>Term</th><th>Plain meaning</th><th>In PartFlow</th></tr></thead>
@@ -251,6 +330,9 @@
       <tr><td>Deployment</td><td>"Keep N pods of this image running", with safe version updates.</td><td><span class="tag yes">done</span> <code>k8s/deployment.yaml</code> (8.3)</td></tr>
       <tr><td>Service</td><td>One stable address in front of changing pods; spreads requests.</td><td><span class="tag yes">done</span> <code>k8s/service.yaml</code> (8.3)</td></tr>
       <tr><td>Config (ConfigMap, Secret)</td><td>Settings and passwords given to pods at start, kept out of the image.</td><td><span class="tag yes">done</span> <code>k8s/configmap.yaml</code>; the Secret is made from <code>.env</code> by a script and never committed</td></tr>
+      <tr><td>Load balancer (ALB)</td><td>The public door: takes internet traffic and spreads it, by host or path, to the right place. An AWS service, billed per hour.</td><td><span class="tag">not built</span> costs money; locally a NodePort stands in</td></tr>
+      <tr><td>Ingress</td><td>A list of routing rules: "this address goes to that Service". It moves no traffic itself.</td><td><span class="tag">not built</span> needs a controller and AWS</td></tr>
+      <tr><td>Ingress controller</td><td>The program that reads the Ingress rules and configures the real load balancer.</td><td><span class="tag">not built</span></td></tr>
       <tr><td>Probes</td><td>Health questions: liveness failing means restart; readiness failing means no traffic.</td><td><span class="tag yes">done</span> liveness and readiness on <code>/health</code> (a deeper readiness check is next)</td></tr>
       <tr><td>kubectl</td><td>The remote control for any Kubernetes cluster.</td><td><span class="tag yes">done</span> installed (8.2)</td></tr>
       <tr><td>k8s</td><td>Short for "Kubernetes" (K, then 8 letters, then s). Also our folder of cluster files.</td><td><span class="tag yes">done</span> <code>k8s/kind-config.yaml</code></td></tr>
