@@ -21,6 +21,7 @@ from sqlalchemy import (
     MetaData,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -122,6 +123,30 @@ class ShipmentRow(Base):
     # notice as received, because supplier formats vary and we don't want to lose fields.
     raw_notice: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+
+class OutboxRow(Base):
+    """A message waiting to be sent to the queue ("transactional outbox").
+
+    It is written in the SAME database transaction as the shipment it announces, so the two
+    exist together or not at all. A separate relay process sends it to SQS and sets sent_at.
+    """
+
+    __tablename__ = "outbox"
+    __table_args__ = (
+        # Partial index: only the unsent rows, so the relay's "what is waiting?" stays fast
+        # however many sent rows pile up.
+        Index(
+            "ix_outbox_unsent",
+            "created_at",
+            postgresql_where=text("sent_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)  # ids and tracking number only
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+    sent_at: Mapped[dt.datetime | None] = mapped_column(default=None)
 
 
 class DocumentRow(Base):

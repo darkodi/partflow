@@ -35,10 +35,13 @@ def send_shipment_notice(
         )
     notice = ShipmentNotice(order_id=order_id, tracking_no=body.tracking_no)
     # 1. Save. A repeat of the same notice is fine: it saves nothing new.
+    #    With Postgres this also writes an outbox row in the same transaction, and the relay
+    #    queues it (queue is None here). Nothing can be saved but never queued.
     shipments.record(order_id, body.tracking_no, notice.model_dump(mode="json"))
-    # 2. Queue. ALWAYS, even for a repeat: if the last attempt saved but failed to queue, this
-    #    retry repairs it. The worker is idempotent, so a double message is harmless.
-    queue.send(notice)
+    # 2. Without a database (in-memory mode) send directly. ALWAYS, even for a repeat; the
+    #    worker is idempotent, so a double message is harmless.
+    if queue is not None:
+        queue.send(notice)
     return ShipmentAccepted(order_id=order_id, tracking_no=body.tracking_no)
 
 

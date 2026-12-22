@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db.models import ShipmentRow
+from app.db.models import OutboxRow, ShipmentRow
 
 
 class ShipmentNotFoundError(Exception):
@@ -34,6 +34,8 @@ def record_shipment(
 ) -> bool:
     """Save a shipment notice. Returns True if it is new, False if it was already recorded.
 
+    A new notice also gets an outbox row (same transaction); the relay sends it to the queue.
+
     Safe to call twice with the same notice (retries, double clicks, SQS delivering a message
     twice): the second call changes nothing. This is "idempotent".
 
@@ -47,7 +49,12 @@ def record_shipment(
         .returning(ShipmentRow.id)
     )
     created = session.execute(stmt).scalar_one_or_none() is not None
-    if not created:
+    if created:
+        # Transactional outbox: the note "send this to the queue" is saved in the SAME
+        # transaction as the shipment (one commit below). Either both exist or neither does,
+        # so a crash can never leave a saved shipment that nobody will ever queue.
+        session.add(OutboxRow(id=uuid.uuid4(), payload=raw_notice))
+    else:
         # Already there. Same order = a harmless repeat. Other order = a real problem.
         existing_order = session.scalar(
             select(ShipmentRow.order_id).where(ShipmentRow.tracking_no == tracking_no)

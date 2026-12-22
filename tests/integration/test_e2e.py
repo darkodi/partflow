@@ -26,7 +26,8 @@ from app.auth.security import hash_password
 from app.db.models import SupplierRow
 from app.db.session import get_engine, get_session_factory
 from app.main import app
-from app.queue.shipments import create_shipment_queues, get_sqs, queue_name
+from app.outbox import relay_once
+from app.queue.shipments import SqsNoticeQueue, create_shipment_queues, get_sqs, queue_name
 from app.repositories.postgres_users import PostgresUserRepository
 from app.worker.local import poll_once
 
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("fake_aws")]
 
 PASSWORD = "correct horse battery staple"  # noqa: S105 (a test-only password)
-TABLES = "users, documents, shipments, order_lines, purchase_orders, suppliers"
+TABLES = "users, documents, outbox, shipments, order_lines, purchase_orders, suppliers"
 CACHED = (get_engine, get_session_factory, get_audit_log, get_notice_queue, get_document_storage)
 
 
@@ -61,6 +62,12 @@ class Stack:
                     text("SELECT status FROM shipments WHERE tracking_no = :t"), {"t": tracking_no}
                 ).scalar_one()
             )
+
+    def run_relay(self) -> int:
+        """The outbox relay: move waiting messages from the database to the SQS queue."""
+        queue = SqsNoticeQueue(self.sqs, self.queue_url)
+        with Session(self.engine) as session:
+            return relay_once(session, queue)
 
     def run_worker(self) -> int:
         return poll_once(self.sqs, self.queue_url, wait_seconds=0)
@@ -159,7 +166,8 @@ def test_happy_path_order_to_confirmed_shipment(stack: Stack) -> None:
     assert accepted.status_code == 202
     assert stack.shipment_status("TRK-100") == "RECEIVED"
 
-    # 3. The worker takes the message off the queue and settles it.
+    # 3. The relay moves the outbox message to the queue; the worker takes it and settles it.
+    assert stack.run_relay() == 1
     assert stack.run_worker() == 1
     assert stack.shipment_status("TRK-100") == "CONFIRMED"
 
@@ -194,6 +202,7 @@ def test_sad_path_order_cancelled_before_the_worker_runs(stack: Stack) -> None:
     assert cancelled.json()["status"] == "CANCELLED"
 
     # The worker decides on the real, current order: the shipment is REJECTED, with the reason.
+    assert stack.run_relay() == 1
     assert stack.run_worker() == 1
     assert stack.shipment_status("TRK-200") == "REJECTED"
     trail = audit_trail(stack, buyer, order_id)
@@ -208,6 +217,21 @@ def test_sad_path_order_cancelled_before_the_worker_runs(stack: Stack) -> None:
     # A rejection is a normal answer, not a failure: the message is gone and the DLQ is empty.
     assert stack.run_worker() == 0
     assert stack.dlq_size() == 0
+
+
+def test_a_notice_survives_a_relay_that_runs_late(stack: Stack) -> None:
+    """The API answers 202 and saves the message even though nothing has queued it yet."""
+    buyer = stack.login("buyer@example.com")
+    supplier = stack.login("supplier@example.com")
+    order_id = create_confirmed_order(stack, buyer)
+    stack.client.post(
+        f"/orders/{order_id}/shipments", json={"tracking_no": "TRK-300"}, headers=supplier
+    )
+    assert stack.run_worker() == 0  # the relay has not run: the queue is still empty ...
+    assert stack.run_relay() == 1  # ... but the message was safe in the database all along
+    assert stack.run_worker() == 1
+    assert stack.shipment_status("TRK-300") == "CONFIRMED"
+    assert stack.run_relay() == 0  # and it is not sent twice
 
 
 def test_the_cleanup_guard_accepts_only_the_throwaway_database() -> None:

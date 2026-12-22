@@ -123,8 +123,15 @@ def _memory_queue() -> InMemoryNoticeQueue:
 
 
 @lru_cache
-def get_notice_queue() -> NoticeQueue:
-    """QUEUE_BACKEND picks the queue: "memory" (default) or "sqs"."""
+def get_notice_queue() -> NoticeQueue | None:
+    """QUEUE_BACKEND picks the queue: "memory" (default) or "sqs".
+
+    With the Postgres store the API does NOT talk to the queue: it writes an outbox row and the
+    relay sends it (see app/outbox.py). So it returns None there, and a queue outage cannot
+    affect the API at all.
+    """
+    if os.environ.get("STORAGE_BACKEND", "memory") == "postgres":
+        return None
     backend = os.environ.get("QUEUE_BACKEND", "memory")
     if backend == "memory":
         return _memory_queue()
@@ -168,7 +175,7 @@ Audit = Annotated[AuditLog, Depends(get_audit_log)]
 Shipments = Annotated[ShipmentStore, Depends(get_shipment_store)]
 Documents = Annotated[DocumentRepository, Depends(get_document_repository)]
 Storage = Annotated[DocumentStorage, Depends(get_document_storage)]
-NoticeSender = Annotated[NoticeQueue, Depends(get_notice_queue)]
+NoticeSender = Annotated[NoticeQueue | None, Depends(get_notice_queue)]
 
 # auto_error=False: we answer with our own, uniform 401 instead of FastAPI's default text.
 _bearer = HTTPBearer(auto_error=False)

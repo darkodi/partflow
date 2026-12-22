@@ -147,10 +147,13 @@ DLQ, no alarm.
 - A related cause to rule out: the queue does not exist (`Queue lookup failed` in the log), which
   means the stack or `init-queues` was not run before the API started.
 
-**Fix now.** Re-send the notice for each stuck row (the endpoint is safe to repeat, and so is the worker).
-**Fix for good.** The **transactional outbox**: write the message to a table in the same transaction
-as the shipment, and let a relay publish it. Cheaper first step: a scheduled job that alerts on
-shipments stuck in `RECEIVED` for too long.
+**Fix for good (built).** The **transactional outbox** closes this gap: the message is saved in the
+same transaction as the shipment, and a relay publishes it, retrying until SQS accepts it. This
+scenario can no longer happen with the Postgres store. What *can* happen now is a backlog: if the
+relay is not running, shipments stay `RECEIVED` and rows pile up unsent:
+`SELECT count(*), min(created_at) FROM outbox WHERE sent_at IS NULL;` Start `run-relay` and they drain.
+(If you see the old symptom on a database from before the outbox existed, re-send the notice once:
+the endpoint is safe to repeat, and so is the worker.)
 
 ---
 
@@ -159,4 +162,4 @@ shipments stuck in `RECEIVED` for too long.
 only ids and error types, so I follow an id into the database or queue instead of grepping for
 data. The failures I have thought through are a DLQ spike (dependency or poison message?), stale
 cache (no errors is the clue), pool exhaustion (the number in the error matches a setting), and a
-write that never reached the queue (the outbox gap, which I documented and would close first)."
+write that never reached the queue (the dual-write gap, which I closed with a transactional outbox)."

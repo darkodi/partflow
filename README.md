@@ -18,6 +18,7 @@ uv run --env-file .env alembic upgrade head                          # create th
 uv run --env-file .env python -m app.cli init-audit-table             # DynamoDB table (in LocalStack)
 uv run --env-file .env python -m app.cli init-queues                  # SQS queues + dead-letter queue (LocalStack)
 uv run --env-file .env python -m app.cli init-bucket                  # S3 documents bucket (LocalStack)
+uv run --env-file .env python -m app.cli run-relay                    # outbox -> queue (Ctrl+C stops)
 uv run --env-file .env python -m app.cli run-worker                   # process shipment notices (Ctrl+C stops)
 uv run --env-file .env python -m app.cli create-supplier --name "Acme Cells"
 uv run --env-file .env python -m app.cli create-user --email buyer@example.com --role buyer
@@ -164,3 +165,4 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 7: AWS (SQS, DLQ, worker, S3 presigned URLs, CDK app: synth only, not deployed)
 - [x] 8: Docker and Kubernetes (8.1 image, 8.2 kind cluster, 8.3 API deployment, 8.4 readiness check, migration Job, safe rollouts; local only)
 - [x] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard, 9.4 shipment notice form and confirm/cancel buttons, 9.5 document upload and download)
+- [x] 11: hardening (11.1 transactional outbox: shipment and queue message saved together, a relay sends them)

@@ -10,6 +10,7 @@ import argparse
 import getpass
 import os
 import sys
+import time
 
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -20,7 +21,15 @@ from app.auth.security import hash_password
 from app.core.logging import configure_logging
 from app.db.models import SupplierRow
 from app.db.session import get_session_factory
-from app.queue.shipments import create_shipment_queues, get_sqs, queue_name
+from app.outbox import relay_once
+from app.queue.shipments import (
+    QueueUnavailableError,
+    SqsNoticeQueue,
+    create_shipment_queues,
+    find_shipment_queue,
+    get_sqs,
+    queue_name,
+)
 from app.repositories.postgres_users import PostgresUserRepository
 from app.repositories.users import DuplicateEmailError
 from app.storage.documents import bucket_name, create_documents_bucket, get_s3
@@ -31,6 +40,8 @@ MIN_PASSWORD_LENGTH = 12
 WORKER_POLL_SECONDS = 5
 # The client must wait longer than the poll, or an empty queue looks like a timeout error.
 WORKER_READ_TIMEOUT = WORKER_POLL_SECONDS + 10
+# The relay checks the outbox this often when it is empty.
+RELAY_IDLE_SECONDS = 2
 
 
 def create_user(args: argparse.Namespace) -> int:
@@ -152,6 +163,39 @@ def run_worker(args: argparse.Namespace) -> int:
         return 0
 
 
+def run_relay(args: argparse.Namespace) -> int:
+    """Send waiting outbox messages to the queue (the other half of the transactional outbox)."""
+    if not os.environ.get("AWS_ENDPOINT_URL") and not args.allow_aws:
+        print(
+            "AWS_ENDPOINT_URL is not set: refusing to use real AWS without --allow-aws.",
+            file=sys.stderr,
+        )
+        return 1
+    configure_logging()
+    sqs = get_sqs()
+    try:
+        queue = SqsNoticeQueue(sqs, find_shipment_queue(sqs, queue_name()))
+    except QueueUnavailableError:
+        print(
+            "The shipment queue could not be reached or found "
+            "(is LocalStack up? did you run init-queues?).",
+            file=sys.stderr,
+        )
+        return 1
+    print("Outbox relay running (Ctrl+C to stop)")
+    try:
+        while True:
+            with get_session_factory()() as session:
+                sent = relay_once(session, queue)
+            if args.once:
+                print(f"Sent {sent} message(s)")
+                return 0
+            if sent == 0:
+                time.sleep(RELAY_IDLE_SECONDS)
+    except KeyboardInterrupt:
+        return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="partflow")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -178,6 +222,10 @@ def main() -> int:
     worker.add_argument("--once", action="store_true", help="handle one batch and exit")
     worker.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
     worker.set_defaults(handler=run_worker)
+    relay = commands.add_parser("run-relay", help="send waiting outbox messages to the queue")
+    relay.add_argument("--once", action="store_true", help="send one batch and exit")
+    relay.add_argument("--allow-aws", action="store_true", help="allow real AWS (costs money)")
+    relay.set_defaults(handler=run_relay)
     args = parser.parse_args()
     return int(args.handler(args))
 

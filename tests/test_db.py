@@ -28,6 +28,7 @@ def test_tables_exist() -> None:
         "order_lines",
         "shipments",
         "documents",
+        "outbox",
         "users",
     }
 
@@ -57,6 +58,7 @@ def test_indexes_match_the_design() -> None:
         "ix_order_lines_order_id",
         "ix_shipments_order_id",
         "ix_documents_order_id",
+        "ix_outbox_unsent",
     }
     created_at_index = next(i for i in ORDERS.indexes if i.name == "ix_purchase_orders_created_at")
     sql = str(CreateIndex(created_at_index).compile(dialect=DIALECT))

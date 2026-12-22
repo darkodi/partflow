@@ -103,3 +103,17 @@ CREATE TABLE documents (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_documents_order_id ON documents (order_id);
+
+
+-- OUTBOX (added in migration 0006) -------------------------------------------
+-- "Transactional outbox": a message waiting to be sent to the queue. It is inserted in the SAME
+-- transaction as the shipment it announces, so the two exist together or not at all. The relay
+-- (`run-relay`) sends unsent rows to SQS and sets sent_at.
+CREATE TABLE outbox (
+    id         uuid PRIMARY KEY,
+    payload    jsonb NOT NULL,          -- ids and tracking number only, no personal data
+    created_at timestamptz NOT NULL DEFAULT now(),
+    sent_at    timestamptz               -- NULL = still waiting
+);
+-- Partial index: only the waiting rows, so it stays small however many have been sent.
+CREATE INDEX ix_outbox_unsent ON outbox (created_at) WHERE sent_at IS NULL;

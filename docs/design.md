@@ -75,20 +75,28 @@ and the real-Postgres tests in `tests/integration/`.
   about 90 s. A longer outage parks it in the DLQ, where a human redrives it. Raising the count or
   adding a delay is the knob.
 
-### Dual writes and the outbox pattern (a known gap)
-The notice endpoint writes to Postgres **and** sends to SQS. These are two systems, so there is no
-single transaction around both.
-- **Order chosen: save first, then send.** A crash in between leaves a `RECEIVED` row with no
-  message. The reverse would send a message about a shipment that does not exist, which is worse.
-- **Today's repair:** the endpoint queues even for a repeated notice, so the supplier's retry heals
-  it. If they never retry, the shipment stays `RECEIVED` forever.
-- **The proper fix is the transactional outbox:** write the message to an `outbox` table in the
-  *same* transaction as the shipment, and let a small relay publish it and mark it sent. Nothing is
-  lost, at the price of one more table, one more process, and possible duplicates (which the idempotent
-  worker already tolerates). Not built: it is the first thing I would add.
-- **Same shape elsewhere:** the audit event is written after the database commit and **fails open**
-  (logged, never blocks the business action). So a crash right after a commit can lose an event.
-  For a stricter audit trail, the audit event would also go through the outbox.
+### Dual writes and the transactional outbox
+The notice endpoint used to write to Postgres **and** send to SQS: two systems, no single
+transaction around both. A crash or an SQS outage in between left a `RECEIVED` shipment with no
+message, and it stayed `RECEIVED` forever unless the supplier happened to retry.
+- **The fix (built, Module 11): the transactional outbox.** The endpoint inserts the shipment
+  **and** an `outbox` row in the *same* Postgres transaction (one commit). Both exist or neither
+  does. A small relay (`run-relay`) reads unsent rows, sends them to SQS and sets `sent_at`.
+- **Bonus:** with Postgres the API no longer talks to SQS at all, so an SQS outage cannot fail a
+  request, and the API needs no queue permission. The relay is the only sender.
+- **Cost:** one more table, one more process to run and watch, and a delay of about a second or
+  two between "accepted" and "queued". Delivery is **at least once**: if the relay dies after
+  sending but before marking the row, the message is sent again. The worker is idempotent, so a
+  duplicate is harmless.
+- **Several relays are safe:** `SELECT ... FOR UPDATE SKIP LOCKED` lets each take different rows.
+- **Things to watch:** the number of unsent rows and the age of the oldest one (a growing backlog
+  means the relay or the queue is down). Sent rows are never deleted yet; a cleanup job would.
+  A row with a payload the relay cannot read would block it; payloads are written by our own
+  validated code, so this should not happen.
+- **In-memory mode** (no database) still sends directly, because there is no transaction to join.
+- **Same shape elsewhere, still open:** the audit event is written after the database commit and
+  **fails open** (logged, never blocks the business action). So a crash right after a commit can
+  lose an event. For a stricter audit trail, the audit event would also go through the outbox.
 
 ### Cache-aside with Redis
 - Reads of `GET /orders/{id}` try Redis first (TTL 60 s). On a miss, read Postgres and store it.
@@ -123,7 +131,7 @@ no personal data in logs, queue messages or audit events. Details and gaps:
 ## 3. What is deliberately not here
 - **No Postgres, API host or worker in AWS yet.** They cost money, and the CDK stack
   (`infra/`) defines and reviews only the cheap building blocks. Nothing has been deployed.
-- **No outbox, no redrive tooling, no Redis in the e2e test.** Listed above as the next steps.
+- **No redrive tooling, no Redis in the e2e test, and the audit log does not use the outbox.** Listed above as the next steps.
 - **No Kubernetes manifests yet** (Module 8, optional).
 
 ## 4. How it is tested
