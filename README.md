@@ -180,4 +180,4 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 10: design doc and troubleshooting drills (docs/design.md, docs/troubleshooting.md)
 - [x] 11: hardening (11.1 transactional outbox: shipment and queue message saved together, a relay sends them)
 
-Not done on purpose: a real AWS deploy, the worker packaged as a Lambda, and the interview notes.
+Not done on purpose: a real AWS deploy and the worker packaged as a Lambda.

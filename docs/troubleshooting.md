@@ -174,7 +174,7 @@ retrying could repair it. That gap is what the outbox closed.
 
 ---
 
-## What to say about it in an interview
+## Summary
 "I look at what changed, narrow the scope, and find the layer. PartFlow's logs deliberately hold
 only ids and error types, so I follow an id into the database or queue instead of grepping for
 data. The failures I have thought through are a DLQ spike (dependency or poison message?), stale
