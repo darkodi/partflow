@@ -7,9 +7,9 @@
 #   kubectl --context kind-partflow apply -f k8s/migrate-job.yaml
 #   kubectl --context kind-partflow -n partflow wait --for=condition=complete job/partflow-migrate
 #
-# It only needs the database, so it gets the Secret (DATABASE_URL) and nothing else. It is not
-# covered by the API's NetworkPolicy (that selects only the API pods); on AWS it would get its
-# own policy or security group allowing just the database.
+# It only needs the database, so it gets the Secret (DATABASE_URL) and nothing else, and its own
+# NetworkPolicy (networkpolicy.yaml) lets it reach only DNS and Postgres. On AWS the same idea
+# is a security group that allows just the database.
 apiVersion: batch/v1
 kind: Job
 metadata:

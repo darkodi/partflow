@@ -1,8 +1,12 @@
 # PartFlow image: ONE image runs the API, the worker and migrations (only the command differs).
 #
 #   docker build -t partflow:dev .
-#   docker run --rm -p 8000:8000 --env-file .env partflow:dev        # the API
-#   docker run --rm --env-file .env partflow:dev python -m app.cli run-worker
+#   docker run --rm --network host --env-file .env partflow:dev        # the API
+#   docker run --rm --network host --env-file .env partflow:dev python -m app.cli run-worker
+#   docker run --rm --network host --env-file .env partflow:dev python -m app.cli run-relay
+#   docker run --rm --network host --env-file .env partflow:dev alembic upgrade head
+#
+# --network host lets the container reach Postgres, Redis and LocalStack on "localhost" (Linux).
 #
 # Two stages. Stage 1 has the build tool (uv) and installs the libraries. Stage 2 is a plain
 # Python image that receives only the finished libraries and our code: no uv, no compiler, no

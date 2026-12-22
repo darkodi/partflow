@@ -9,10 +9,11 @@ Every claim points at code or a test, so you can check it.
 ```mermaid
 flowchart LR
     Client[Buyer / Supplier] -->|HTTPS + JWT| API[FastAPI API]
-    API -->|orders, users, shipments| PG[(PostgreSQL<br/>source of truth)]
+    API -->|orders, users, shipments<br/>+ outbox row, one transaction| PG[(PostgreSQL<br/>source of truth)]
     API <-->|cache-aside, 60 s| Redis[(Redis<br/>optional cache)]
     API -->|audit events| DDB[(DynamoDB<br/>audit log)]
-    API -->|send notice| Q[[SQS shipments queue]]
+    PG -->|unsent outbox rows| Relay[Outbox relay]
+    Relay -->|send notice| Q[[SQS shipments queue]]
     Q -->|batch| Worker[Worker<br/>Lambda-shaped]
     Q -. 3 failed tries .-> DLQ[[Dead-letter queue<br/>+ alarm]]
     Worker -->|settle shipment| PG
@@ -28,13 +29,16 @@ sequenceDiagram
     participant S as Supplier
     participant A as API
     participant P as PostgreSQL
+    participant R as Relay
     participant Q as SQS
     participant W as Worker
     participant D as DynamoDB
     S->>A: POST /orders/{id}/shipments
-    A->>P: save shipment as RECEIVED (idempotent)
-    A->>Q: send notice
+    A->>P: one transaction: shipment RECEIVED + outbox row (idempotent)
     A-->>S: 202 Accepted
+    R->>P: read unsent outbox rows
+    R->>Q: send notice
+    R->>P: mark row sent
     Q->>W: deliver (at least once)
     W->>P: RECEIVED -> CONFIRMED or REJECTED (only if still RECEIVED)
     W->>D: audit event (system actor)
@@ -79,7 +83,7 @@ and the real-Postgres tests in `tests/integration/`.
 The notice endpoint used to write to Postgres **and** send to SQS: two systems, no single
 transaction around both. A crash or an SQS outage in between left a `RECEIVED` shipment with no
 message, and it stayed `RECEIVED` forever unless the supplier happened to retry.
-- **The fix (built, Module 11): the transactional outbox.** The endpoint inserts the shipment
+- **The fix (built, Module 11.1): the transactional outbox.** The endpoint inserts the shipment
   **and** an `outbox` row in the *same* Postgres transaction (one commit). Both exist or neither
   does. A small relay (`run-relay`) reads unsent rows, sends them to SQS and sets `sent_at`.
 - **Bonus:** with Postgres the API no longer talks to SQS at all, so an SQS outage cannot fail a
@@ -119,7 +123,7 @@ Each API process keeps a pool: `pool_size=5` plus `max_overflow=10`, so **up to 
   (`pool_timeout=10`).
 - **Fixes, cheapest first:** cap worker concurrency on the SQS trigger; give the worker a pool of 1
   (it handles one message at a time); put a connection pooler (RDS Proxy or PgBouncer) in front.
-- **Known gap:** the worker reuses the API's pool settings. Making them configurable is a small change.
+- **Known gap:** the worker and the relay reuse the API's pool settings. Making them configurable is a small change.
 
 ### Security choices
 Least-privilege IAM written from the exact calls the code makes (a test fails if a policy gets a
@@ -132,15 +136,18 @@ no personal data in logs, queue messages or audit events. Details and gaps:
 - **No Postgres, API host or worker in AWS yet.** They cost money, and the CDK stack
   (`infra/`) defines and reviews only the cheap building blocks. Nothing has been deployed.
 - **No redrive tooling, no Redis in the e2e test, and the audit log does not use the outbox.** Listed above as the next steps.
-- **No Kubernetes manifests yet** (Module 8, optional).
+- **Kubernetes runs only the API** (plus a migration Job), on a local `kind` cluster. The worker,
+  the relay and the web app run outside it, and nothing is deployed to AWS (`k8s/`, README).
 
 ## 4. How it is tested
 | Layer | What | Where |
 |---|---|---|
 | Unit and API | in-memory fakes for stores and queue | most of `tests/` |
 | AWS | moto, a pretend SQS, S3 and DynamoDB | `tests/test_*queue*`, `test_audit_*`, `test_document_*` |
-| Real database | Postgres in a throwaway container, real migrations, constraints | `tests/integration/` |
-| End to end | HTTP in, worker run, DB and audit log checked (happy and cancelled-order paths) | `tests/integration/test_e2e.py` |
+| Real database | Postgres in a throwaway container, real migrations, constraints, the outbox and its relay | `tests/integration/` |
+| End to end | HTTP in, relay and worker run, DB and audit log checked (happy, cancelled-order and late-relay paths) | `tests/integration/test_e2e.py` |
 | Infrastructure | the CDK stack synthesized in memory; no wildcards, private bucket, DLQ after 3 tries | `tests/test_infra_stack.py` |
 
-CI runs ruff, mypy (strict) and all of it on every push.
+CI runs ruff, mypy (strict) and all of it on every push, plus a second job for the web app
+(types generated from the API contract, tsc, lint, build). The Kubernetes manifests are not tested in
+CI: they were checked by hand with a server-side dry run, Checkov and real rollouts on `kind`.

@@ -58,7 +58,7 @@
 <body>
 <main>
   <h1>Kubernetes concepts, mapped to PartFlow</h1>
-  <p class="lead">From a text recipe to a running cluster. Green = exists in PartFlow today and was run on a local cluster (Modules 8.1 to 8.3). Dashed (figure 4) = how it would look on AWS: not built, because it costs money.</p>
+  <p class="lead">From a text recipe to a running cluster. Green = exists in PartFlow today and was run on a local cluster (Modules 8.1 to 8.4). Dashed (figure 4) = how it would look on AWS: not built, because it costs money.</p>
 
   <h2>1. From recipe to running copy</h2>
   <figure>
@@ -333,7 +333,10 @@
       <tr><td>Load balancer (ALB)</td><td>The public door: takes internet traffic and spreads it, by host or path, to the right place. An AWS service, billed per hour.</td><td><span class="tag">not built</span> costs money; locally a NodePort stands in</td></tr>
       <tr><td>Ingress</td><td>A list of routing rules: "this address goes to that Service". It moves no traffic itself.</td><td><span class="tag">not built</span> needs a controller and AWS</td></tr>
       <tr><td>Ingress controller</td><td>The program that reads the Ingress rules and configures the real load balancer.</td><td><span class="tag">not built</span></td></tr>
-      <tr><td>Probes</td><td>Health questions: liveness failing means restart; readiness failing means no traffic.</td><td><span class="tag yes">done</span> liveness and readiness on <code>/health</code> (a deeper readiness check is next)</td></tr>
+      <tr><td>Probes</td><td>Health questions: liveness failing means restart; readiness failing means no traffic.</td><td><span class="tag yes">done</span> liveness on <code>/health</code> (shallow: is the process alive?), readiness on <code>/ready</code> (can it reach the database?) (8.4)</td></tr>
+      <tr><td>Job</td><td>A pod that runs once, to completion, then stops. Used for one-off tasks such as database migrations.</td><td><span class="tag yes">done</span> <code>k8s/migrate-job.yaml</code> runs <code>alembic upgrade head</code> (8.4)</td></tr>
+      <tr><td>Rolling update</td><td>Replace pods one at a time, so the app never goes down. A broken new version is held back by its readiness probe.</td><td><span class="tag yes">done</span> tried, including a deliberately broken version and a rollback (8.4)</td></tr>
+      <tr><td>NetworkPolicy</td><td>Firewall rules for pods: who may call them and what they may call.</td><td><span class="tag yes">done</span> <code>k8s/networkpolicy.yaml</code>: the API and the migration Job may reach only DNS and their backends (8.3, 8.4)</td></tr>
       <tr><td>kubectl</td><td>The remote control for any Kubernetes cluster.</td><td><span class="tag yes">done</span> installed (8.2)</td></tr>
       <tr><td>k8s</td><td>Short for "Kubernetes" (K, then 8 letters, then s). Also our folder of cluster files.</td><td><span class="tag yes">done</span> <code>k8s/kind-config.yaml</code></td></tr>
     </tbody>

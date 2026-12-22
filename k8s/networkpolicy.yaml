@@ -1,12 +1,15 @@
-# By default every pod can talk to every other pod and to the whole internet. This narrows the
-# API pods to what they actually need, so a hijacked pod cannot call out to anywhere it likes.
+# By default every pod can talk to every other pod and to the whole internet. This file narrows
+# the API pods (first policy) and the migration Job (second) to what they actually need, so a
+# hijacked pod cannot call out to anywhere it likes.
 #
 #   in : anyone may reach the API port (8000)
 #   out: DNS (to find "postgres" etc.) and the three backends by port: Postgres 5432,
 #        Redis 6379, LocalStack/AWS 4566. Nothing else (no 443 to the internet, no other pods).
 #
-# Enforced by the cluster's network plugin. On AWS the backends become RDS/ElastiCache/real
-# AWS endpoints, and these rules would name their addresses instead of only their ports.
+# Enforced by the cluster's network plugin. A brand-new pod can take a few seconds before its
+# policy is active (seen in testing), so a policy limits damage; it is not a first line of defence.
+# On AWS the backends become RDS/ElastiCache/real AWS endpoints, and these rules would name
+# their addresses instead of only their ports.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -33,4 +36,27 @@ spec:
         - port: 6379
           protocol: TCP
         - port: 4566
+          protocol: TCP
+---
+# The migration Job needs even less than the API: DNS and Postgres. Nothing may call it, and it
+# may not reach Redis, the queue or the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: partflow-migrate
+  namespace: partflow
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: partflow-migrate
+  policyTypes: [Ingress, Egress]
+  # no "ingress:" rules at all = nothing may connect to it
+  egress:
+    - ports: # DNS
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - ports: # Postgres
+        - port: 5432
           protocol: TCP

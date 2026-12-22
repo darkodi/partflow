@@ -1,11 +1,12 @@
 -- PartFlow database schema (design reference).
 -- The Alembic migrations (migrations/versions) are the source of truth. This file is a
 -- readable summary that explains the choices; update it when a migration changes a table.
--- Current through migration 0005.
+-- Current through migration 0006.
 --
 --   suppliers 1 ──< purchase_orders 1 ──< order_lines
 --   (one supplier has many orders; one order has many lines)
 --   purchase_orders 1 ──< shipments, purchase_orders 1 ──< documents
+--   outbox stands alone: messages waiting to be queued (it holds ids, not foreign keys)
 --   suppliers 1 ──< users (supplier accounts only), users 1 ──< documents (uploader)
 
 

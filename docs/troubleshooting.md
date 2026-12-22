@@ -121,8 +121,11 @@ one message at a time), cap its concurrency on the queue trigger, and add a conn
 (RDS Proxy or PgBouncer) as the system grows. Alert on connections used versus the limit.
 
 **Note on health checks.** `/health` only says "the process is alive"; it does not check the
-database. During this incident it would still answer `ok`. A readiness probe that checks the
-database would take the sick pod out of rotation.
+database, and it is meant that way (a liveness probe that failed when the database did would make
+Kubernetes restart every healthy pod). During this incident it would still answer `ok`. `/ready`
+runs `SELECT 1`: while the database is unreachable it answers 503, and Kubernetes stops sending
+traffic to that pod without restarting it. It cannot fix an exhausted pool by itself, but it keeps
+requests away from pods that cannot serve them.
 
 ---
 
@@ -131,29 +134,43 @@ database would take the sick pod out of rotation.
 **Symptom.** One supplier complains. The order page shows the shipment as `RECEIVED`. Nothing in the
 DLQ, no alarm.
 
-**Evidence** (API logs from that request, found through the supplier's request id):
+**Evidence** (relay logs, found by looking for the outbox first):
 ```
-09:41:07 ERROR [d4..] app.queue.shipments: Queue send failed: ClientError
-09:41:07 INFO  [d4..] app.core.middleware: POST /orders/8a21.../shipments -> 503 in 2104.3 ms
+09:41:07 ERROR   [-] app.queue.shipments: Queue send failed: ClientError
+09:41:07 WARNING [-] app.outbox: outbox relay: queue unavailable, will retry
+09:41:09 ERROR   [-] app.queue.shipments: Queue send failed: ClientError
+09:41:09 WARNING [-] app.outbox: outbox relay: queue unavailable, will retry
+```
+and in the database:
+```sql
+SELECT count(*), min(created_at) FROM outbox WHERE sent_at IS NULL;
+--  count |          min
+--     37 | 2026-12-22 09:12:40+00
 ```
 
 **Reasoning.**
-- The shipment is `RECEIVED` but **nothing is in the queue**, so the worker never saw it and the
-  DLQ is empty. This is the gap between the two writes (database, then queue).
-- The endpoint saves first, then sends. The send failed (here: a brief permissions problem on the
-  queue). The API correctly answered **503** ("try again"), but the supplier did not retry.
-- Find every stuck one:
-  `SELECT order_id, tracking_no, created_at FROM shipments WHERE status = 'RECEIVED' AND created_at < now() - interval '15 minutes';`
-- A related cause to rule out: the queue does not exist (`Queue lookup failed` in the log), which
-  means the stack or `init-queues` was not run before the API started.
+- A shipment is saved **together with** an outbox row (one transaction), so the notice itself cannot
+  be lost. `RECEIVED` for hours means the message is stuck somewhere after the database.
+- Follow the message, one hop at a time:
+  1. **Unsent rows in the outbox, growing, with warnings in the relay log:** the *queue* is the
+     problem (outage, permissions, wrong queue name). The relay keeps retrying by itself.
+  2. **Unsent rows, growing, and no relay log lines at all:** the *relay is not running*. Nothing is
+     broken in the data; start `run-relay`. This is the new thing to monitor: the number of unsent
+     rows and the age of the oldest one.
+  3. **Outbox empty (all `sent_at` set) but the shipment is still `RECEIVED`:** the message *was*
+     queued. Look at the queue, the worker and the DLQ (Drills 1 and 3).
+- Find the stuck shipments: `SELECT order_id, tracking_no, created_at FROM shipments WHERE status = 'RECEIVED' AND created_at < now() - interval '15 minutes';`
 
-**Fix for good (built).** The **transactional outbox** closes this gap: the message is saved in the
-same transaction as the shipment, and a relay publishes it, retrying until SQS accepts it. This
-scenario can no longer happen with the Postgres store. What *can* happen now is a backlog: if the
-relay is not running, shipments stay `RECEIVED` and rows pile up unsent:
-`SELECT count(*), min(created_at) FROM outbox WHERE sent_at IS NULL;` Start `run-relay` and they drain.
-(If you see the old symptom on a database from before the outbox existed, re-send the notice once:
-the endpoint is safe to repeat, and so is the worker.)
+**Root cause (this example).** An IAM change removed the relay's permission to send to the queue.
+The API kept answering 202 the whole time, because with the outbox it never talks to the queue.
+
+**Fix.** Restore the permission. The relay drains the backlog on its next round, oldest first. Nothing
+has to be re-sent by hand, and a duplicate is harmless because the worker is idempotent.
+**Fix for good.** Alert on the age of the oldest unsent outbox row (not built yet: today you would find it by running the query above).
+
+**History.** Before the outbox (Module 11.1), the API saved the shipment and then sent to SQS as two
+separate steps. A failure in between left a `RECEIVED` row and no message, and only the supplier
+retrying could repair it. That gap is what the outbox closed.
 
 ---
 
@@ -162,4 +179,4 @@ the endpoint is safe to repeat, and so is the worker.)
 only ids and error types, so I follow an id into the database or queue instead of grepping for
 data. The failures I have thought through are a DLQ spike (dependency or poison message?), stale
 cache (no errors is the clue), pool exhaustion (the number in the error matches a setting), and a
-write that never reached the queue (the dual-write gap, which I closed with a transactional outbox)."
+message stuck between the database and the queue (the dual-write gap, which I closed with a transactional outbox, and which I would monitor by the age of the oldest unsent row)."

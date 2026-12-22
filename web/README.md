@@ -3,8 +3,10 @@
 A small React + TypeScript dashboard for the PartFlow API.
 
 ```bash
-# 1. start the API (from the repo root)
+# 1. start the API and the two background processes (from the repo root, one terminal each)
 uv run --env-file .env uvicorn app.main:app --reload
+uv run --env-file .env python -m app.cli run-relay     # moves saved notices to the queue
+uv run --env-file .env python -m app.cli run-worker    # confirms or rejects them
 
 # 2. start the web app (from this folder)
 npm install --ignore-scripts
@@ -13,6 +15,8 @@ npm run dev            # http://localhost:5173
 
 The browser calls `/api/...` on the dev server, which forwards to the API (`vite.config.ts`).
 So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:port npm run dev`.
+To use the API running in the local Kubernetes cluster, point it at `http://127.0.0.1:8081`
+(document upload will not work there, see the main README).
 
 ## What you can do
 
@@ -23,8 +27,9 @@ So the API needs no CORS setup. Another API address: `PARTFLOW_API=http://host:p
    history (buyers and admins only; suppliers get a note instead).
 
 4. **Send a shipment notice** (suppliers only, and only on a CONFIRMED order): type a tracking
-   number. The API answers 202 ("accepted"), and the worker confirms or rejects it a moment
-   later, so press Refresh to see the new status. Sending the same notice twice is safe.
+   number. The API answers 202 ("accepted") and saves it. The relay then queues it and the worker
+   confirms or rejects it a moment later, so press Refresh to see the new status. Without the relay
+   and the worker running, it stays RECEIVED. Sending the same notice twice is safe.
 
 5. **Confirm or cancel an order** (buyers and admins): a DRAFT can be confirmed or cancelled, a
    CONFIRMED order can only be cancelled (it asks "are you sure?" first, because it cannot be
