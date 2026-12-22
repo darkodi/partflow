@@ -162,5 +162,5 @@ Each step is one commit, tagged `module-N.M`, so the history reads as a learning
 - [x] 5: auth (JWT, roles), Redis caching, privacy
 - [x] 6: testing with real services (testcontainers, end to end), CI
 - [x] 7: AWS (SQS, DLQ, worker, S3 presigned URLs, CDK app: synth only, not deployed)
-- [ ] 8: Docker and Kubernetes (local `kind`)
+- [x] 8: Docker and Kubernetes (8.1 image, 8.2 kind cluster, 8.3 API deployment, 8.4 readiness check, migration Job, safe rollouts; local only)
 - [x] 9: React + TypeScript UI (9.1 typed client, 9.2 shipment list endpoint, 9.3 sign-in and orders dashboard, 9.4 shipment notice form and confirm/cancel buttons, 9.5 document upload and download)
